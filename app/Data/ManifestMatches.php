@@ -19,12 +19,4 @@ final readonly class ManifestMatches
         public array $hostOverlays = [],
         public array $variants = [],
     ) {}
-
-    /**
-     * True when no pattern matched a file in any of the three roles.
-     */
-    public function isEmpty(): bool
-    {
-        return $this->bases === [] && $this->hostOverlays === [] && $this->variants === [];
-    }
 }

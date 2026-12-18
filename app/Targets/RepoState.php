@@ -17,6 +17,7 @@ use App\Sync\DriftItem;
 use App\Sync\DriftKind;
 use App\Sync\DriftReport;
 use App\Sync\Step;
+use Illuminate\Support\Str;
 use LogicException;
 use RuntimeException;
 use Symfony\Component\Process\Exception\ProcessTimedOutException;
@@ -114,7 +115,7 @@ final class RepoState implements ScansWholeRepo, SyncTarget
         $unpushed = (int) trim($this->git(['rev-list', '--count', "{$tracking}..HEAD"])->output);
 
         if ($unpushed > 0) {
-            $items[] = $this->item(DriftKind::Unpushed, new Package($branch, 'local'), $unpushed === 1 ? '1 commit' : "{$unpushed} commits");
+            $items[] = $this->item(DriftKind::Unpushed, new Package($branch, 'local'), "{$unpushed} ".Str::plural('commit', $unpushed));
         }
 
         if ($this->isBehind($remote, $remoteRef, $log)) {
@@ -166,7 +167,7 @@ final class RepoState implements ScansWholeRepo, SyncTarget
         $status = $this->git(['status', '--porcelain', '-z', '--untracked-files=all', '--no-renames', '--', '.']);
 
         if (! $status->successful()) {
-            throw new RuntimeException('git status failed: '.trim($status->errorOutput));
+            throw new RuntimeException("git status failed: {$status->error()}");
         }
 
         $files = [];
@@ -241,17 +242,7 @@ final class RepoState implements ScansWholeRepo, SyncTarget
      */
     private function commandStep(array $arguments): Step
     {
-        $command = [...$this->gitCommand(), ...$arguments];
-
-        return new Step(Step::commandLine($command), function () use ($command) {
-            $result = $this->shell->run($command, self::REMOTE_TIMEOUT * 4, self::NO_PROMPT);
-
-            if (! $result->successful()) {
-                throw new RuntimeException(trim($result->errorOutput) ?: "Exited with code {$result->exitCode}");
-            }
-
-            return ['kind' => 'command', 'command' => $command];
-        });
+        return Step::command($this->shell, [...$this->gitCommand(), ...$arguments], self::REMOTE_TIMEOUT * 4, self::NO_PROMPT);
     }
 
     /**

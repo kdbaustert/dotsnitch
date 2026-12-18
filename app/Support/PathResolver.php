@@ -15,14 +15,7 @@ final class PathResolver
 {
     public const HOMEBREW_PREFIXES = ['/opt/homebrew', '/usr/local'];
 
-    private const LOGIN_SHELL_TIMEOUT = 5;
-
     private const TOOL_TIMEOUT = 15;
-
-    private const MARKER = '__DOTSNITCH_ENV__';
-
-    /** Per-process variables that would be wrong in a child started from somewhere else. */
-    private const DROPPED_VARIABLES = ['PWD', 'OLDPWD', 'SHLVL', '_'];
 
     /** Path fragments that tell which version manager owns the active node. */
     private const NODE_MANAGERS = [
@@ -32,9 +25,6 @@ final class PathResolver
         '/.asdf/' => 'asdf',
         '/fnm/' => 'fnm',
     ];
-
-    /** @var ?array<string, string> */
-    private ?array $loginEnvironment = null;
 
     /** @var ?array<string, string> */
     private ?array $environment = null;
@@ -47,6 +37,8 @@ final class PathResolver
     /** @var list<string> */
     private array $warnings = [];
 
+    private readonly LoginEnvironment $login;
+
     /**
      * @param  Shell  $shell  must not itself depend on this resolver
      * @param  array<string, string>  $inherited  the environment this process started with
@@ -55,9 +47,11 @@ final class PathResolver
     public function __construct(
         private readonly Shell $shell,
         private readonly UserSettings $settings,
-        private readonly array $inherited,
+        array $inherited,
         private readonly array $homebrewPrefixes = self::HOMEBREW_PREFIXES,
-    ) {}
+    ) {
+        $this->login = new LoginEnvironment($shell, $inherited);
+    }
 
     /**
      * @return array<string, string> the login shell's environment with Homebrew first on PATH and each
@@ -69,7 +63,7 @@ final class PathResolver
             return $this->environment;
         }
 
-        $environment = $this->loginEnvironment();
+        $environment = $this->login->variables();
         $loginPath = $this->splitPath($environment['PATH'] ?? '');
 
         try {
@@ -133,7 +127,7 @@ final class PathResolver
             return $saved;
         }
 
-        $brewOnPath = $this->findIn($this->splitPath($this->loginEnvironment()['PATH'] ?? ''), 'brew');
+        $brewOnPath = $this->findIn($this->splitPath($this->login->variables()['PATH'] ?? ''), 'brew');
 
         if ($brewOnPath !== null) {
             try {
@@ -172,7 +166,7 @@ final class PathResolver
     {
         $trimmed = fn (string $path) => rtrim($path, '/');
 
-        return in_array($trimmed($dir), array_map($trimmed, $this->splitPath($this->loginEnvironment()['PATH'] ?? '')), true);
+        return in_array($trimmed($dir), array_map($trimmed, $this->splitPath($this->login->variables()['PATH'] ?? '')), true);
     }
 
     /**
@@ -204,87 +198,7 @@ final class PathResolver
      */
     public function warnings(): array
     {
-        return $this->warnings;
-    }
-
-    /**
-     * Falls back to the inherited environment when the login shell fails or hangs, so a broken
-     * .zshrc degrades the PATH instead of stopping the run.
-     *
-     * @return array<string, string>
-     */
-    private function loginEnvironment(): array
-    {
-        return $this->loginEnvironment ??= $this->readLoginEnvironment();
-    }
-
-    /**
-     * Runs $SHELL as a login, interactive shell so .zprofile and .zshrc both load, then dumps its env.
-     * +m turns job control off. With it on, zsh makes itself the terminal's foreground group and
-     * never hands it back, so the next prompt's stty stops dotsnitch with SIGTTOU. fish gets no
-     * +m, since it has no such flag.
-     *
-     * @return array<string, string>
-     */
-    private function readLoginEnvironment(): array
-    {
-        $shell = $this->inherited['SHELL'] ?? '/bin/zsh';
-        $jobControlOff = basename($shell) === 'fish' ? [] : ['+m'];
-
-        try {
-            $result = $this->shell->run(
-                [$shell, ...$jobControlOff, '-lic', 'printf '.self::MARKER.'; /usr/bin/env -0'],
-                self::LOGIN_SHELL_TIMEOUT,
-            );
-        } catch (ProcessTimedOutException) {
-            $this->warnings[] = "{$shell} took over ".self::LOGIN_SHELL_TIMEOUT.'s to start; using the inherited PATH.';
-
-            return $this->withoutDroppedVariables($this->inherited);
-        }
-
-        $markerAt = strrpos($result->output, self::MARKER);
-
-        if (! $result->successful() || $markerAt === false) {
-            $this->warnings[] = "Couldn't read the environment from {$shell}; using the inherited PATH.";
-
-            return $this->withoutDroppedVariables($this->inherited);
-        }
-
-        // Interactive shells can print banners before the marker, so only what follows it counts.
-        $variables = $this->parseNullSeparated(substr($result->output, $markerAt + strlen(self::MARKER)));
-
-        return [...$variables, 'HOME' => $this->inherited['HOME'] ?? $variables['HOME'] ?? ''];
-    }
-
-    /**
-     * @param  array<string, string>  $variables
-     * @return array<string, string>
-     */
-    private function withoutDroppedVariables(array $variables): array
-    {
-        return array_diff_key($variables, array_flip(self::DROPPED_VARIABLES));
-    }
-
-    /**
-     * Reads `env -0` output. Values can hold newlines, which is why it isn't split on them.
-     *
-     * @return array<string, string> without the DROPPED_VARIABLES
-     */
-    private function parseNullSeparated(string $output): array
-    {
-        $variables = [];
-
-        foreach (explode("\0", $output) as $entry) {
-            [$name, $value] = array_pad(explode('=', $entry, 2), 2, null);
-
-            if ($name === '' || $value === null || in_array($name, self::DROPPED_VARIABLES, true)) {
-                continue;
-            }
-
-            $variables[$name] = $value;
-        }
-
-        return $variables;
+        return [...$this->login->warnings(), ...$this->warnings];
     }
 
     /**

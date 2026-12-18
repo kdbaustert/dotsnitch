@@ -76,7 +76,7 @@ final class LaunchAgent
         $result = $this->shell->run([self::LAUNCHCTL, 'bootstrap', $this->domain(), $this->plistPath()]);
 
         if (! $result->successful()) {
-            throw new RuntimeException('launchctl bootstrap failed: '.(trim($result->errorOutput) ?: "exit code {$result->exitCode}"));
+            throw new RuntimeException("launchctl bootstrap failed: {$result->error()}");
         }
     }
 

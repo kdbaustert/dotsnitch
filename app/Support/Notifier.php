@@ -32,7 +32,7 @@ final class Notifier
         $result = $this->shell->run($this->commandFor($message), 30);
 
         if (! $result->successful()) {
-            throw new RuntimeException(trim($result->errorOutput) ?: "exit code {$result->exitCode}");
+            throw new RuntimeException($result->error());
         }
     }
 

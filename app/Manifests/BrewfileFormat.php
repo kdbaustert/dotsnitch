@@ -44,7 +44,7 @@ final class BrewfileFormat implements ManifestFormat
                 environment: Homebrew::ENVIRONMENT,
             );
 
-            return $result->successful() ? $result->output : throw new RuntimeException("brew couldn't read {$path}: ".trim($result->errorOutput));
+            return $result->successful() ? $result->output : throw new RuntimeException("brew couldn't read {$path}: {$result->error()}");
         }, self::TYPES));
 
         foreach ($lists as $type => $output) {

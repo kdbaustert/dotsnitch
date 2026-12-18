@@ -109,17 +109,7 @@ final class Pnpm extends PackageManagerTarget implements ListsOutdated
      */
     public function outdated(): array
     {
-        // One entry with no latest version would otherwise fail the whole list.
-        $listed = array_filter(
-            $this->json([$this->binary('pnpm'), 'outdated', '-g', '--format', 'json']),
-            fn (mixed $entry) => is_string($entry['latest'] ?? null),
-        );
-
-        return array_map(
-            fn (array $entry, string $name) => ['package' => new Package($name, 'package', $entry['current'] ?? null), 'latest' => $entry['latest']],
-            $listed,
-            array_keys($listed),
-        );
+        return $this->outdatedByName([$this->binary('pnpm'), 'outdated', '-g', '--format', 'json']);
     }
 
     /**

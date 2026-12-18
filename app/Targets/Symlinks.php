@@ -11,6 +11,7 @@ use App\Contracts\SyncTarget;
 use App\Data\Link;
 use App\Support\AtomicFile;
 use App\Support\DotfilesRepo;
+use App\Support\Home;
 use App\Support\LinkMapBuilder;
 use App\Support\ManifestEditor;
 use App\Sync\Action;
@@ -153,7 +154,7 @@ final class Symlinks implements ScansWholeRepo, ShowsDiff, SyncTarget
         return match (true) {
             $result->successful() => 'No differences.',
             $result->exitCode === self::DIFF_FOUND_DIFFERENCES => rtrim($result->output),
-            default => 'diff failed: '.trim($result->errorOutput),
+            default => "diff failed: {$result->error()}",
         };
     }
 
@@ -392,9 +393,7 @@ final class Symlinks implements ScansWholeRepo, ShowsDiff, SyncTarget
      */
     private function home(): string
     {
-        $home = $this->inherited['HOME'] ?? '';
-
-        return $home !== '' ? rtrim($home, '/') : throw new RuntimeException('HOME is not set');
+        return Home::in($this->inherited);
     }
 
     /**
@@ -402,8 +401,6 @@ final class Symlinks implements ScansWholeRepo, ShowsDiff, SyncTarget
      */
     private function configHome(): string
     {
-        $configHome = $this->inherited['XDG_CONFIG_HOME'] ?? '';
-
-        return $configHome !== '' ? rtrim($configHome, '/') : $this->home().'/.config';
+        return Home::configDir($this->inherited, $this->home());
     }
 }

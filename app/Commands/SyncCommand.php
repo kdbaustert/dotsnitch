@@ -29,6 +29,9 @@ final class SyncCommand extends Command
     /** Long enough for a background refresh to finish its scan. */
     private const LOCK_WAIT_SECONDS = 120;
 
+    /** Where the last picked checks are saved, so the next run starts from them. */
+    private const SELECTION_SETTING = 'checks';
+
     /**
      * Asks which checks to run, scans each one with a live status, saves and prints the drift,
      * then asks what to do about it, or with --install-missing installs what's missing. Holds the status lock from the scan on, so a status run
@@ -111,5 +114,21 @@ final class SyncCommand extends Command
         }
 
         return array_values(array_intersect_key($byKey, array_flip($keys)));
+    }
+
+    /**
+     * The checks sync ran last time that are still installed, or every ready check before the
+     * first pick. config.json is edited by hand, so anything in the list that isn't a key is dropped.
+     *
+     * @param  array<string, Check>  $byKey
+     * @return list<string> check keys
+     */
+    private function defaultCheckKeys(array $byKey, UserSettings $settings): array
+    {
+        $saved = $settings->get(self::SELECTION_SETTING);
+
+        return is_array($saved)
+            ? array_values(array_filter($saved, fn ($key) => is_string($key) && ($byKey[$key] ?? null)?->available))
+            : array_keys(array_filter($byKey, fn (Check $check) => $check->isReady()));
     }
 }

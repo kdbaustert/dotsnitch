@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Sync;
 
+use App\Support\Home;
 use App\Support\JsonFile;
 use DateTimeImmutable;
 use RuntimeException;
@@ -45,8 +46,7 @@ final class ReportStore
         $stateHome = $environment['XDG_STATE_HOME'] ?? '';
 
         if ($stateHome === '') {
-            $home = $environment['HOME'] ?? '';
-            $stateHome = $home === '' ? throw new RuntimeException('HOME is not set') : "{$home}/.local/state";
+            $stateHome = Home::in($environment).'/.local/state';
         }
 
         return "{$stateHome}/dotsnitch";
@@ -129,11 +129,9 @@ final class ReportStore
      */
     public function history(): array
     {
-        $files = glob($this->directory.'/'.self::HISTORY.'/*.json') ?: [];
-        rsort($files);
         $scans = [];
 
-        foreach ($files as $file) {
+        foreach (JsonFile::newestFirst($this->directory.'/'.self::HISTORY) as $file) {
             try {
                 $data = JsonFile::read($file);
             } catch (RuntimeException) {

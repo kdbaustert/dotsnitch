@@ -35,7 +35,7 @@ use RuntimeException;
 abstract class PackageManagerTarget implements ComparesSides, SyncTarget
 {
     /** Seconds. An install can build from source, so it gets far longer than a lookup. */
-    private const INSTALL_TIMEOUT = 1800;
+    public const INSTALL_TIMEOUT = 1800;
 
     /** Seconds, for a command that only lists what's installed. */
     protected const LOOKUP_TIMEOUT = 120;
@@ -355,12 +355,30 @@ abstract class PackageManagerTarget implements ComparesSides, SyncTarget
         $data = json_decode($result->output, true);
 
         if (! is_array($data)) {
-            $error = trim($result->errorOutput) ?: "exited with code {$result->exitCode}";
-
-            throw new RuntimeException(basename($command[0])." {$command[1]} printed no JSON: {$error}");
+            throw new RuntimeException(basename($command[0])." {$command[1]} printed no JSON: {$result->error()}");
         }
 
         return $data;
+    }
+
+    /**
+     * Reads npm's and pnpm's outdated JSON: an object of entries keyed by package name.
+     *
+     * @param  list<string>  $command
+     * @return list<array{package: Package, latest: string}>
+     *
+     * @throws RuntimeException when there's no JSON to read
+     */
+    protected function outdatedByName(array $command): array
+    {
+        // One entry with no latest version would otherwise fail the whole list.
+        $listed = array_filter($this->json($command), fn (mixed $entry) => is_string($entry['latest'] ?? null));
+
+        return array_map(
+            fn (array $entry, string $name) => ['package' => new Package($name, 'package', $entry['current'] ?? null), 'latest' => $entry['latest']],
+            $listed,
+            array_keys($listed),
+        );
     }
 
     /**
@@ -376,9 +394,7 @@ abstract class PackageManagerTarget implements ComparesSides, SyncTarget
         $result = $this->shell->run($command, self::LOOKUP_TIMEOUT);
 
         if (! $result->successful()) {
-            $error = trim($result->errorOutput) ?: "exited with code {$result->exitCode}";
-
-            throw new RuntimeException(basename($command[0])." {$command[1]} failed: {$error}");
+            throw new RuntimeException(basename($command[0])." {$command[1]} failed: {$result->error()}");
         }
 
         return array_values(array_filter(explode("\n", $result->output), fn (string $line) => trim($line) !== ''));
@@ -429,17 +445,7 @@ abstract class PackageManagerTarget implements ComparesSides, SyncTarget
      */
     private function commandStep(array $command, array $undo = []): Step
     {
-        return new Step(Step::commandLine($command), function () use ($command, $undo) {
-            $result = $this->shell->run($command, self::INSTALL_TIMEOUT, $this->environment());
-
-            if (! $result->successful()) {
-                throw new RuntimeException(trim($result->errorOutput) ?: trim($result->output) ?: "Exited with code {$result->exitCode}");
-            }
-
-            return $undo === []
-                ? ['kind' => 'command', 'command' => $command]
-                : ['kind' => 'command', 'command' => $command, 'undo' => $undo, 'environment' => $this->environment()];
-        });
+        return Step::command($this->shell, $command, self::INSTALL_TIMEOUT, $this->environment(), $undo);
     }
 
     /**

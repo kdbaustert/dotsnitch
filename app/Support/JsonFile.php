@@ -60,14 +60,24 @@ final class JsonFile
     }
 
     /**
+     * The .json files in a folder of files named by time.
+     *
+     * @return list<string> paths, newest first
+     */
+    public static function newestFirst(string $directory): array
+    {
+        $files = glob("{$directory}/*.json") ?: [];
+        rsort($files);
+
+        return $files;
+    }
+
+    /**
      * Deletes the oldest .json files in a folder of files named by time, leaving the newest $kept.
      */
     public static function keepNewest(string $directory, int $kept): void
     {
-        $files = glob("{$directory}/*.json") ?: [];
-        sort($files);
-
-        foreach (array_slice($files, 0, max(count($files) - $kept, 0)) as $old) {
+        foreach (array_slice(self::newestFirst($directory), $kept) as $old) {
             unlink($old);
         }
     }

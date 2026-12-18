@@ -24,4 +24,12 @@ final readonly class ProcessResult
     {
         return $this->exitCode === 0;
     }
+
+    /**
+     * stderr, for an error message, or the exit code when the command printed none.
+     */
+    public function error(): string
+    {
+        return trim($this->errorOutput) ?: "exited with code {$this->exitCode}";
+    }
 }

@@ -8,6 +8,7 @@ use App\Contracts\ScansWholeRepo;
 use App\Contracts\SharesManifest;
 use App\Contracts\Shell;
 use App\Support\DotfilesRepo;
+use App\Support\Home;
 use App\Support\LaunchAgent;
 use App\Support\LocalTimezone;
 use App\Support\Machine;
@@ -105,12 +106,6 @@ final class AppServiceProvider extends ServiceProvider
      */
     private function home(): string
     {
-        $home = getenv('HOME');
-
-        if ($home === false || $home === '') {
-            throw new RuntimeException('HOME is not set');
-        }
-
-        return $home;
+        return Home::in(getenv());
     }
 }

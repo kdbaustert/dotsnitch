@@ -85,8 +85,7 @@ final class DotfilesRepo
     private function linkedRepo(): ?string
     {
         $home = $this->inherited['HOME'] ?? '';
-        // Set but empty counts as unset, as the XDG spec has it.
-        $configHome = ($this->inherited['XDG_CONFIG_HOME'] ?? '') ?: "{$home}/.config";
+        $configHome = Home::configDir($this->inherited, $home);
         $links = [];
 
         foreach ([$home, $configHome] as $dir) {
@@ -188,9 +187,7 @@ final class DotfilesRepo
      */
     private function directoryOrNull(string $path): ?string
     {
-        $home = $this->inherited['HOME'] ?? '';
-        $expanded = preg_replace('#^~(?=/|$)#', $home, $path);
-        $real = realpath($expanded);
+        $real = realpath(Home::expand($path, $this->inherited['HOME'] ?? ''));
 
         return $real !== false && is_dir($real) ? $real : null;
     }

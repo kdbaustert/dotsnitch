@@ -14,6 +14,7 @@ use App\Sync\DriftItem;
 use App\Sync\DriftReport;
 use App\Sync\ReportStore;
 use App\Sync\SavedScan;
+use Illuminate\Support\Str;
 use LaravelZero\Framework\Commands\Command;
 use RuntimeException;
 use Symfony\Component\Console\Exception\InvalidArgumentException;
@@ -191,6 +192,6 @@ final class StatusCommand extends Command
         $listed = implode(', ', array_slice($names, 0, self::NAMES_SHOWN)).($more > 0 ? " and {$more} more" : '');
         $count = count($new);
 
-        return "{$count} new ".($count === 1 ? 'item' : 'items')." out of sync ({$listed})";
+        return "{$count} new ".Str::plural('item', $count)." out of sync ({$listed})";
     }
 }

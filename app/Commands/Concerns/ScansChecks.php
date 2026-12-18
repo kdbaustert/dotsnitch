@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Commands\Concerns;
 
+use App\Commands\StatusCommand;
 use App\Contracts\SyncTarget;
 use App\Data\Check;
 use App\Support\AmbiguousHomebrew;
@@ -11,10 +12,10 @@ use App\Support\DotfilesRepo;
 use App\Support\Machine;
 use App\Support\Manifests;
 use App\Support\PathResolver;
-use App\Support\UserSettings;
 use App\Sync\DriftItem;
 use App\Sync\DriftKind;
 use App\Sync\DriftReport;
+use App\Sync\DriftView;
 use App\Sync\IgnoreList;
 use App\Sync\ReportStore;
 use App\Sync\SavedScan;
@@ -24,9 +25,6 @@ use Laravel\Prompts\Support\Logger;
 use LaravelZero\Framework\Commands\Command;
 use RuntimeException;
 use Symfony\Component\Console\Exception\InvalidArgumentException;
-use Symfony\Component\Console\Formatter\OutputFormatter;
-use Symfony\Component\Console\Helper\Helper;
-use Symfony\Component\Console\Terminal;
 
 use function Laravel\Prompts\spin;
 use function Laravel\Prompts\table;
@@ -41,12 +39,6 @@ use function Laravel\Prompts\task;
 trait ScansChecks
 {
     use ChoosesHomebrew;
-
-    /** Where the last picked checks are saved, so the next run starts from them. */
-    private const SELECTION_SETTING = 'checks';
-
-    /** Spaces between two checks listed side by side. */
-    private const COLUMN_GAP = 4;
 
     /** How long scanEach() waits between looks at the commands its scans are running. */
     private const SCAN_POLL_MICROSECONDS = 2000;
@@ -111,23 +103,7 @@ trait ScansChecks
      */
     private function byKey(array $checks): array
     {
-        return array_column(array_map(fn (Check $check) => [$check->key(), $check], $checks), 1, 0);
-    }
-
-    /**
-     * The checks sync ran last time that are still installed, or every ready check before the
-     * first pick. config.json is edited by hand, so anything in the list that isn't a key is dropped.
-     *
-     * @param  array<string, Check>  $byKey
-     * @return list<string> check keys
-     */
-    private function defaultCheckKeys(array $byKey, UserSettings $settings): array
-    {
-        $saved = $settings->get(self::SELECTION_SETTING);
-
-        return is_array($saved)
-            ? array_values(array_filter($saved, fn ($key) => is_string($key) && ($byKey[$key] ?? null)?->available))
-            : array_keys(array_filter($byKey, fn (Check $check) => $check->isReady()));
+        return array_combine(array_map(fn (Check $check) => $check->key(), $checks), $checks);
     }
 
     /**
@@ -293,7 +269,12 @@ trait ScansChecks
             $this->line($this->driftCount(count($items), $saved));
             $listed = $this->listsOnlyNew() ? array_values(array_filter($items, $saved->isNew(...))) : $items;
 
-            $this->listDrift($listed, $saved);
+            // sync shows what each side has under an item. status keeps to the detail.
+            $view = new DriftView($this->checksByKey, $this->output->getFormatter(), withSides: ! $this instanceof StatusCommand);
+
+            foreach ($view->lines($listed, $saved) as $line) {
+                $this->line($line);
+            }
         }
 
         $ignored = array_sum(array_map(fn (DriftReport $report) => $report->ignored, $finished));
@@ -311,99 +292,6 @@ trait ScansChecks
         }
 
         return Command::SUCCESS;
-    }
-
-    /**
-     * The checks two across, when the terminal has room for a pair. One that doesn't fit, and the
-     * last of an odd number, gets the full width.
-     *
-     * @param  list<DriftItem>  $items  in check order
-     */
-    private function listDrift(array $items, SavedScan $saved): void
-    {
-        $byCheck = [];
-
-        foreach ($items as $item) {
-            $byCheck[$item->check][] = $item;
-        }
-
-        $blocks = array_map(fn (array $group) => $this->blockOf($group, $saved), array_values($byCheck));
-        $formatter = $this->output->getFormatter();
-        $widthOf = fn (string $line) => Helper::width(Helper::removeDecoration($formatter, $line));
-        $widest = fn (array $block) => max(array_map($widthOf, $block));
-        $terminal = (new Terminal)->getWidth();
-        $pairs = [];
-
-        while ($blocks !== []) {
-            $left = array_shift($blocks);
-            $fits = $blocks !== [] && $widest($left) + self::COLUMN_GAP + $widest($blocks[0]) <= $terminal;
-            $pairs[] = [$left, $fits ? array_shift($blocks) : []];
-        }
-
-        // The widest left column, so the right ones line up down the screen where that still fits.
-        $shared = max([0, ...array_map(fn (array $pair) => $pair[1] === [] ? 0 : $widest($pair[0]), $pairs)]);
-
-        foreach ($pairs as [$left, $right]) {
-            $leftWidth = ($right !== [] && $shared + self::COLUMN_GAP + $widest($right) <= $terminal ? $shared : $widest($left)) + self::COLUMN_GAP;
-
-            $this->newLine();
-
-            foreach (array_keys($left + $right) as $row) {
-                $line = $left[$row] ?? '';
-
-                $this->line(isset($right[$row]) ? $line.str_repeat(' ', $leftWidth - $widthOf($line)).$right[$row] : $line);
-            }
-        }
-    }
-
-    /**
-     * A check's name, then its items one to a line: the kind, padded so the items line up, and
-     * the item. Its notes go on the lines below it, so a long path doesn't make the block wider.
-     *
-     * @param  non-empty-list<DriftItem>  $group  one check's items
-     * @return non-empty-list<string> lines with their color tags
-     */
-    private function blockOf(array $group, SavedScan $saved): array
-    {
-        $kinds = array_map(fn (DriftItem $item) => $item->kind->label().($saved->isNew($item) ? ' (new)' : ''), $group);
-        $width = max(array_map(strlen(...), $kinds));
-        $lines = ["<options=bold>{$this->checksByKey[$group[0]->check]->target->label()}</>"];
-
-        foreach ($group as $index => $item) {
-            // Escaped, since a path or a name can hold something that reads as a color tag.
-            $lines[] = sprintf('  <fg=%s>%s</>  %s', $this->colorOf($item->kind), str_pad($kinds[$index], $width), OutputFormatter::escape($item->subject->key()));
-
-            foreach ($this->notesOn($item) as $note) {
-                $lines[] = str_repeat(' ', $width + 4).'<fg=gray>'.OutputFormatter::escape($note).'</>';
-            }
-        }
-
-        return $lines;
-    }
-
-    /**
-     * The gray lines under an item: its detail, when it has one. ResolvesDrift has its own, so
-     * sync says more than status.
-     *
-     * @return list<string>
-     */
-    private function notesOn(DriftItem $item): array
-    {
-        return $item->detail === null ? [] : [$item->detail];
-    }
-
-    /**
-     * Red for what this Mac lacks or a link that's wrong, yellow for a link that isn't there yet,
-     * cyan for what the dotfiles or their remote lack, and no color for what's only worth knowing.
-     */
-    private function colorOf(DriftKind $kind): string
-    {
-        return match ($kind) {
-            DriftKind::NotLinked => 'yellow',
-            DriftKind::Untracked, DriftKind::Uncommitted, DriftKind::Unpushed => 'cyan',
-            DriftKind::Missing, DriftKind::Conflict, DriftKind::WrongTarget, DriftKind::Broken, DriftKind::Behind, DriftKind::Differs => 'red',
-            DriftKind::Version, DriftKind::Deprecated, DriftKind::Disabled => 'default',
-        };
     }
 
     /**

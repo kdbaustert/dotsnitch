@@ -112,7 +112,7 @@ final class SelfUpdate
         $result = $this->shell->run(['/usr/bin/curl', '-fsSL', ...$arguments], self::DOWNLOAD_TIMEOUT);
 
         if (! $result->successful()) {
-            throw new RuntimeException('The download failed: '.(trim($result->errorOutput) ?: "curl exited with code {$result->exitCode}"));
+            throw new RuntimeException("The download failed: {$result->error()}");
         }
 
         return $result->output;

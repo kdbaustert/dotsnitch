@@ -26,9 +26,6 @@ use RuntimeException;
  */
 final class Mise implements SyncTarget
 {
-    /** Node builds from source on some Macs, the same allowance the package managers get. */
-    private const INSTALL_TIMEOUT = 1800;
-
     /** @var array<string, array{versions: list<string>, manifest: string}> what the last scan found missing, by tool */
     private array $missing = [];
 
@@ -138,20 +135,7 @@ final class Mise implements SyncTarget
         $command = [$this->mise(), 'install', ...$versions];
         $environment = $this->readingFrom($found['manifest']);
 
-        return new Step(Step::commandLine($command), function () use ($command, $environment, $versions) {
-            $result = $this->shell->run($command, self::INSTALL_TIMEOUT, $environment);
-
-            if (! $result->successful()) {
-                throw new RuntimeException(trim($result->errorOutput) ?: "Exited with code {$result->exitCode}");
-            }
-
-            return [
-                'kind' => 'command',
-                'command' => $command,
-                'undo' => [[$this->mise(), 'uninstall', ...$versions]],
-                'environment' => $environment,
-            ];
-        });
+        return Step::command($this->shell, $command, PackageManagerTarget::INSTALL_TIMEOUT, $environment, [[$this->mise(), 'uninstall', ...$versions]]);
     }
 
     /**

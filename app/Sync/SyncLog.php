@@ -89,10 +89,7 @@ final class SyncLog
      */
     public function saved(): array
     {
-        $files = glob($this->directory.'/'.self::DIRECTORY.'/*.json') ?: [];
-        rsort($files);
-
-        return $files;
+        return JsonFile::newestFirst($this->directory.'/'.self::DIRECTORY);
     }
 
     /**

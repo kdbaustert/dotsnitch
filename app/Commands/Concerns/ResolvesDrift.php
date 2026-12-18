@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace App\Commands\Concerns;
 
-use App\Contracts\ComparesSides;
 use App\Contracts\Shell;
 use App\Contracts\ShowsDiff;
 use App\Contracts\SyncTarget;
 use App\Data\Check;
 use App\Data\Link;
 use App\Data\Package;
+use App\Support\DotfilesGit;
 use App\Support\ManifestEditor;
 use App\Support\Manifests;
 use App\Support\PathResolver;
@@ -27,6 +27,7 @@ use App\Sync\Step;
 use App\Sync\SyncLog;
 use Closure;
 use ErrorException;
+use Illuminate\Support\Str;
 use Laravel\Prompts\Progress;
 use LaravelZero\Framework\Commands\Command;
 use RuntimeException;
@@ -100,7 +101,7 @@ trait ResolvesDrift
         $this->showSteps($confirmed);
         $secrets = $this->secretsIn($this->adoptedPaths($confirmed));
         $this->warnAboutSecrets($secrets, 'Adopting moves them into your dotfiles repo, so a commit or push takes them along.');
-        $root = realpath($this->root) ?: $this->root;
+        $root = $this->realRoot();
         // A deleted file has nothing left to scan.
         $committing = array_values(array_filter(array_map(fn (string $path) => "{$root}/{$path}", $this->pickedToCommit($confirmed)), is_file(...)));
         $committedSecrets = $this->secretsIn($committing);
@@ -553,7 +554,7 @@ trait ResolvesDrift
     private function showApplied(int $applied, int $planned): void
     {
         $this->line($applied === $planned
-            ? "Applied {$applied} ".($applied === 1 ? 'change' : 'changes').'.'
+            ? "Applied {$applied} ".Str::plural('change', $applied).'.'
             : "Applied {$applied} of {$planned} changes.");
 
         $backups = $this->laravel->make(ManifestEditor::class)->backupFolder();
@@ -602,30 +603,14 @@ trait ResolvesDrift
 
     /**
      * Asked before the sync changes anything, so offerCommit() can say which files already held
-     * changes of yours. A repo with no commit yet has none.
+     * changes of yours.
      *
      * @return ?list<string> paths relative to the repo, null when git isn't installed or the repo
      *                       isn't inside a git checkout
      */
     private function uncommittedFiles(): ?array
     {
-        $git = $this->laravel->make(PathResolver::class)->find('git');
-
-        if ($git === null) {
-            return null;
-        }
-
-        $root = realpath($this->root) ?: $this->root;
-        $shell = $this->laravel->make(Shell::class);
-
-        // Asks git, since the dotfiles can be a folder inside a bigger checkout with no .git of its own.
-        if (! $shell->run([$git, '-C', $root, 'rev-parse', '--is-inside-work-tree'])->successful()) {
-            return null;
-        }
-
-        $diff = $shell->run([$git, '-C', $root, 'diff', '--name-only', '--relative', '-z', 'HEAD']);
-
-        return $diff->successful() ? array_values(array_filter(explode("\0", $diff->output))) : [];
+        return $this->dotfilesGit()?->uncommittedFiles();
     }
 
     /**
@@ -637,7 +622,7 @@ trait ResolvesDrift
      */
     private function offerCommit(array $applied, ?array $uncommitted): void
     {
-        $root = realpath($this->root) ?: $this->root;
+        $root = $this->realRoot();
         $files = [];
 
         foreach ($this->laravel->make(ManifestEditor::class)->changed() as $file) {
@@ -646,16 +631,13 @@ trait ResolvesDrift
             }
         }
 
-        $git = $this->laravel->make(PathResolver::class)->find('git');
+        $git = $this->dotfilesGit();
 
         if ($files === [] || $uncommitted === null || $git === null) {
             return;
         }
 
-        $shell = $this->laravel->make(Shell::class);
-
-        // Not diff --stat, which leaves out a file the sync created.
-        $this->line(rtrim($shell->run([$git, '-C', $root, 'status', '--short', '--untracked-files=all', '--', ...$files])->output));
+        $this->line($git->status($files));
         $yours = array_values(array_intersect($files, $uncommitted));
 
         if ($yours !== []) {
@@ -668,12 +650,10 @@ trait ResolvesDrift
             $root,
         );
 
-        if (! confirm('Commit these changes to your dotfiles?', default: false, hint: $this->commitMessage($applied))) {
-            return;
-        }
+        $message = $this->commitMessage($applied);
 
-        if ($this->commitPaths($git, $root, $files, $this->commitMessage($applied))) {
-            $this->laravel->make(SyncLog::class)->committed($root, $this->commitMessage($applied));
+        if (confirm('Commit these changes to your dotfiles?', default: false, hint: $message)) {
+            $this->commit($git, $files, $message);
         }
     }
 
@@ -687,7 +667,7 @@ trait ResolvesDrift
             return null;
         }
 
-        $count = count($paths) === 1 ? '1 file' : count($paths).' files';
+        $count = count($paths).' '.Str::plural('file', count($paths));
 
         return text('Commit message', default: "Commit {$count}", required: true);
     }
@@ -701,16 +681,10 @@ trait ResolvesDrift
     private function commitPicked(array $applied, ?string $message): void
     {
         $paths = $this->pickedToCommit($applied);
-        $git = $this->laravel->make(PathResolver::class)->find('git');
+        $git = $this->dotfilesGit();
 
-        if ($paths === [] || $message === null || $git === null) {
-            return;
-        }
-
-        $root = realpath($this->root) ?: $this->root;
-
-        if ($this->commitPaths($git, $root, $paths, $message)) {
-            $this->laravel->make(SyncLog::class)->committed($root, $message);
+        if ($paths !== [] && $message !== null && $git !== null) {
+            $this->commit($git, $paths, $message);
         }
     }
 
@@ -734,26 +708,39 @@ trait ResolvesDrift
     }
 
     /**
-     * Adds a git error to the failures listed at the end.
+     * Logs the commit for undo, or adds the git error to the failures listed at the end.
      *
-     * @param  list<string>  $paths  relative to $root
-     * @return bool false when git add or commit failed
+     * @param  list<string>  $paths  relative to the repo
      */
-    private function commitPaths(string $git, string $root, array $paths, string $message): bool
+    private function commit(DotfilesGit $git, array $paths, string $message): void
     {
-        $shell = $this->laravel->make(Shell::class);
+        $error = $git->commit($paths, $message);
 
-        foreach ([['add', '--', ...$paths], ['commit', '-m', $message, '--', ...$paths]] as $arguments) {
-            $result = $shell->run([$git, '-C', $root, ...$arguments]);
+        if ($error !== null) {
+            $this->failures[] = $error;
 
-            if (! $result->successful()) {
-                $this->failures[] = "git {$arguments[0]}: ".(trim($result->errorOutput) ?: trim($result->output));
-
-                return false;
-            }
+            return;
         }
 
-        return true;
+        $this->laravel->make(SyncLog::class)->committed($git->root, $message);
+    }
+
+    /**
+     * @return ?DotfilesGit null when git isn't installed
+     */
+    private function dotfilesGit(): ?DotfilesGit
+    {
+        $git = $this->laravel->make(PathResolver::class)->find('git');
+
+        return $git === null ? null : new DotfilesGit($this->realRoot(), $git, $this->laravel->make(Shell::class));
+    }
+
+    /**
+     * The repo with symlinks resolved.
+     */
+    private function realRoot(): string
+    {
+        return realpath($this->root) ?: $this->root;
     }
 
     /**
@@ -856,7 +843,7 @@ trait ResolvesDrift
             return Command::SUCCESS;
         }
 
-        $this->error(count($this->failures).' '.(count($this->failures) === 1 ? 'change' : 'changes').' failed:');
+        $this->error(count($this->failures).' '.Str::plural('change', count($this->failures)).' failed:');
 
         foreach ($this->failures as $failure) {
             $this->line('  '.OutputFormatter::escape($failure));
@@ -887,25 +874,6 @@ trait ResolvesDrift
     private function targetOf(DriftItem $item): SyncTarget
     {
         return $this->checksByKey[$item->check]->target;
-    }
-
-    /**
-     * Takes the place of the one in ScansChecks. After the detail come what the dotfiles and this
-     * Mac each have, for a check that can tell, so it's clear which side is out of step.
-     *
-     * @return list<string>
-     */
-    private function notesOn(DriftItem $item): array
-    {
-        $notes = $item->detail === null ? [] : [$item->detail];
-        $target = $this->targetOf($item);
-
-        if ($target instanceof ComparesSides) {
-            $sides = $target->sides($item);
-            array_push($notes, "dotfiles  {$sides['dotfiles']}", "this Mac  {$sides['mac']}");
-        }
-
-        return $notes;
     }
 
     /**
