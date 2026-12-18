@@ -32,7 +32,7 @@ function syncRecord(array $effects, string $name = '2026-11-22T090000'): string
     JsonFile::write($path, [
         'started_at' => '2026-11-22T09:00:00+00:00',
         'steps' => array_map(fn (array $effect) => ['item' => 'x', 'action' => 'add', 'description' => 'x', 'effect' => $effect], $effects),
-        'commit' => null,
+        'commits' => [],
     ]);
 
     return $path;
@@ -235,6 +235,17 @@ it('takes packages back with --packages after the files were undone without it',
 
     expect($this->shell->ran())->toBe([['brew', 'uninstall', '--formula', 'mpv']]);
 });
+
+it('names every commit the sync made, from a record of either shape', function (array $commits) {
+    JsonFile::write("{$this->dir}/state/syncs/2026-11-22T090000.json", ['started_at' => '2026-11-22T09:00:00+00:00', 'steps' => [], ...$commits]);
+
+    $this->artisan('undo')
+        ->expectsOutputToContain('The sync committed "Add jq" in /dotfiles. Take that back with git revert.')
+        ->assertExitCode(0);
+})->with([
+    'a list' => [['commits' => [['repo' => '/dotfiles', 'message' => 'Add jq'], ['repo' => '/dotfiles', 'message' => 'Commit 2 files']]]],
+    'one commit, saved before the list' => [['commit' => ['repo' => '/dotfiles', 'message' => 'Add jq']]],
+]);
 
 it('fails on a record that is missing what undo needs', function (array $record) {
     $path = "{$this->dir}/state/syncs/2026-11-22T090000.json";

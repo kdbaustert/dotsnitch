@@ -119,6 +119,15 @@ it('reports a rename as a deleted file and a new one', function () {
     expect(repoDrift())->toBe(['uncommitted file:Brewfile (deleted)', 'uncommitted file:Brewfile.old (new)']);
 });
 
+it('leaves out a file staged as new and then deleted, since there is nothing to commit', function () {
+    touch("{$this->root}/gone.txt");
+    gitIn($this->root, 'add', 'gone.txt');
+    unlink("{$this->root}/gone.txt");
+    touch("{$this->root}/new.txt");
+
+    expect(repoDrift())->toBe(['uncommitted file:new.txt (new)']);
+});
+
 it('reports only the files in a dotfiles folder inside a bigger checkout, relative to it', function () {
     mkdir("{$this->root}/home");
     touch("{$this->root}/home/.zshrc");

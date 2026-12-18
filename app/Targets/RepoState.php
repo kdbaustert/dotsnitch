@@ -174,6 +174,13 @@ final class RepoState implements ScansWholeRepo, SyncTarget
         // Each entry is two status letters, a space and the path from the top of the checkout.
         foreach (array_filter(explode("\0", $status->output)) as $entry) {
             $code = substr($entry, 0, 2);
+
+            // Staged as new, then deleted: there's nothing left to commit, and git commit would
+            // reject the path along with every other file picked.
+            if ($code === 'AD') {
+                continue;
+            }
+
             $files[substr($entry, 3 + strlen($prefix))] = match (true) {
                 $code === '??', str_contains($code, 'A') => 'new',
                 str_contains($code, 'D') => 'deleted',

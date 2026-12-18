@@ -46,14 +46,16 @@ final class UndoCommand extends Command
             // Interpolated here so an array in started_at fails inside the try.
             $startedAt = "{$record['started_at']}";
             $undone = $record['undone'] ?? [];
+            // A record saved before a sync could commit twice has one commit, or null, as "commit".
+            $commits = $record['commits'] ?? array_filter([$record['commit']]);
             $steps = $undo->steps($record['steps'], $undone);
             $packageSteps = $undo->packageSteps($record['steps'], $undone);
 
             if ($this->option('packages')) {
                 $steps = [...$steps, ...$packageSteps];
-                $this->showLeftAlone($undo->oneWayCommands($record['steps']), $record['commit']);
+                $this->showLeftAlone($undo->oneWayCommands($record['steps']), $commits);
             } else {
-                $this->showLeftAlone($undo->commands($record['steps'], $undone), $record['commit'], $packageSteps === [] ? null : 'Add --packages to take back the ones that can be.');
+                $this->showLeftAlone($undo->commands($record['steps'], $undone), $commits, $packageSteps === [] ? null : 'Add --packages to take back the ones that can be.');
             }
         } catch (RuntimeException $e) {
             $this->error($e->getMessage());
@@ -102,10 +104,10 @@ final class UndoCommand extends Command
 
     /**
      * @param  list<string>  $commands
-     * @param  ?array{repo: string, message: string}  $commit
+     * @param  array<array{repo: string, message: string}>  $commits
      * @param  ?string  $hint  a line to print under the commands
      */
-    private function showLeftAlone(array $commands, ?array $commit, ?string $hint = null): void
+    private function showLeftAlone(array $commands, array $commits, ?string $hint = null): void
     {
         if ($commands !== []) {
             $this->line('These ran and stay as they are:');
@@ -119,7 +121,7 @@ final class UndoCommand extends Command
             }
         }
 
-        if ($commit !== null) {
+        foreach ($commits as $commit) {
             $this->line("The sync committed \"{$commit['message']}\" in {$commit['repo']}. Take that back with git revert.");
         }
     }

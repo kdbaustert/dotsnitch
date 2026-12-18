@@ -37,8 +37,8 @@ final class SyncLog
     /** @var list<array<string, mixed>> */
     private array $steps = [];
 
-    /** @var ?array{repo: string, message: string} */
-    private ?array $commit = null;
+    /** @var list<array{repo: string, message: string}> */
+    private array $commits = [];
 
     /**
      * @param  string  $directory  the state folder, such as ~/.local/state/dotsnitch
@@ -64,13 +64,13 @@ final class SyncLog
     }
 
     /**
-     * Names the commit the sync made in the dotfiles repo. Only git can take that one back.
+     * Names a commit the sync made in the dotfiles repo. Only git can take those back.
      *
      * @throws RuntimeException when the file can't be written
      */
     public function committed(string $repo, string $message): void
     {
-        $this->commit = ['repo' => $repo, 'message' => $message];
+        $this->commits[] = ['repo' => $repo, 'message' => $message];
         $this->save();
     }
 
@@ -119,7 +119,7 @@ final class SyncLog
         JsonFile::write($this->path(), [
             'started_at' => $this->startedAt->format(DATE_ATOM),
             'steps' => $this->steps,
-            'commit' => $this->commit,
+            'commits' => $this->commits,
         ]);
         JsonFile::keepNewest($this->directory.'/'.self::DIRECTORY, self::KEPT);
     }

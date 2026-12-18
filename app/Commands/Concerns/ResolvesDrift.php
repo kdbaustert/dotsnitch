@@ -111,12 +111,14 @@ trait ResolvesDrift
             return $this->failureReport();
         }
 
+        // Asked before anything runs, so leaving at this prompt doesn't leave the files staged.
+        $message = $this->askCommitMessage($this->pickedToCommit($confirmed));
         $uncommitted = $this->uncommittedFiles();
         $applied = $this->apply($confirmed);
         $this->showApplied(count($applied), count($confirmed));
 
         if ($applied !== []) {
-            $this->commitPicked($applied);
+            $this->commitPicked($applied, $message);
             $this->saveRescan($reports, $applied);
             $this->offerCommit($applied, $uncommitted);
         }
@@ -199,8 +201,8 @@ trait ResolvesDrift
     }
 
     /**
-     * One multiselect per group of items that share a check, kind and suggestion, all ticked,
-     * then one select for whatever was unticked.
+     * One multiselect per group of items that share a check, kind and suggestion, all ticked
+     * unless the suggestion is a commit, then one select for whatever was unticked.
      *
      * @param  list<DriftItem>  $items
      * @return list<Decision>
@@ -239,7 +241,7 @@ trait ResolvesDrift
         $picked = multiselect(
             "{$this->targetOf($first)->label()}, {$first->kind->label()}: pick the ones to {$suggestion->verb()}",
             $options,
-            default: array_keys($options),
+            default: $suggestion->startsPicked() ? array_keys($options) : [],
             scroll: 10,
             hint: 'Anything you untick gets one choice next.',
         );
@@ -304,14 +306,16 @@ trait ResolvesDrift
 
     /**
      * The question names the check, the kind and the item, and the item's detail goes in the
-     * hint. The suggestion starts selected.
+     * hint. The suggestion starts selected, or Skip when it's a commit.
      */
     private function decideOne(DriftItem $item): Action
     {
+        $suggestion = $this->suggestionFor($item);
+
         return $this->askUntilDecided(fn () => select(
             "{$this->targetOf($item)->label()}, {$item->kind->label()}: {$item->subject->key()}",
             $this->actionsFor($item),
-            default: $this->suggestionFor($item)->value,
+            default: ($suggestion->startsPicked() ? $suggestion : Action::Skip)->value,
             hint: $item->detail ?? '',
         ), [$item]);
     }
@@ -674,23 +678,36 @@ trait ResolvesDrift
     }
 
     /**
+     * @param  list<string>  $paths  from pickedToCommit()
+     * @return ?string null when no file was picked to commit
+     */
+    private function askCommitMessage(array $paths): ?string
+    {
+        if ($paths === []) {
+            return null;
+        }
+
+        $count = count($paths) === 1 ? '1 file' : count($paths).' files';
+
+        return text('Commit message', default: "Commit {$count}", required: true);
+    }
+
+    /**
      * Commits the files you picked from the dotfiles repo check in one commit, with the message
-     * you give. Their steps only staged them.
+     * from askCommitMessage(). Their steps only staged them.
      *
      * @param  list<Change>  $applied
      */
-    private function commitPicked(array $applied): void
+    private function commitPicked(array $applied, ?string $message): void
     {
         $paths = $this->pickedToCommit($applied);
         $git = $this->laravel->make(PathResolver::class)->find('git');
 
-        if ($paths === [] || $git === null) {
+        if ($paths === [] || $message === null || $git === null) {
             return;
         }
 
         $root = realpath($this->root) ?: $this->root;
-        $count = count($paths) === 1 ? '1 file' : count($paths).' files';
-        $message = text('Commit message', default: "Commit {$count}", required: true);
 
         if ($this->commitPaths($git, $root, $paths, $message)) {
             $this->laravel->make(SyncLog::class)->committed($root, $message);

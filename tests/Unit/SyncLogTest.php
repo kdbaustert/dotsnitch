@@ -39,7 +39,7 @@ it('saves the same file again after every step, so a run that dies keeps what it
         ->and(JsonFile::read($file))->toBe([
             'started_at' => $afterOne['started_at'],
             'steps' => [$ran, ['item' => 'brew:missing:formula:mpv', 'action' => 'install', 'description' => 'brew install --formula mpv', 'failed' => 'Error: mpv: no bottle']],
-            'commit' => null,
+            'commits' => [],
         ]);
 });
 
@@ -56,4 +56,16 @@ it('keeps the last 30 syncs in syncs/', function () {
     expect($kept)->toHaveCount(30)
         ->and($kept[0])->toBe('2025-10-02T090000.json')
         ->and($kept[29])->toStartWith(date('Y-m-d'));
+});
+
+it('keeps every commit a sync made', function () {
+    $log = new SyncLog($this->dir);
+    $log->committed('/dotfiles', 'Commit 2 files');
+    $log->committed('/dotfiles', 'Add jq');
+    [$file] = glob("{$this->dir}/syncs/*.json");
+
+    expect(JsonFile::read($file)['commits'])->toBe([
+        ['repo' => '/dotfiles', 'message' => 'Commit 2 files'],
+        ['repo' => '/dotfiles', 'message' => 'Add jq'],
+    ]);
 });

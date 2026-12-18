@@ -71,4 +71,13 @@ enum Action: string
             default => lcfirst($this->label()),
         };
     }
+
+    /**
+     * Whether its boxes start ticked and its select starts on it. A commit takes your own
+     * changes, so it waits for you to pick them and Enter alone never commits half-done work.
+     */
+    public function startsPicked(): bool
+    {
+        return $this !== self::Commit;
+    }
 }

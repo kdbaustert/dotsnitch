@@ -359,7 +359,7 @@ it('offers to commit the manifests it changed when the repo is inside a git chec
 
     expect(array_map(fn (array $command) => $command[3], $shell->ran()))->toBe(['rev-parse', 'diff', 'status', 'add', 'commit'])
         ->and(file_get_contents("{$this->dir}/repo/Brewfile"))->toBe("brew \"jq\"\n")
-        ->and(syncLog()['commit'])->toBe(['repo' => realpath("{$this->dir}/repo"), 'message' => 'Add jq']);
+        ->and(syncLog()['commits'])->toBe([['repo' => realpath("{$this->dir}/repo"), 'message' => 'Add jq']]);
 });
 
 it('commits the dotfiles files you pick one by one in a single commit', function () {
@@ -393,7 +393,7 @@ it('commits the dotfiles files you pick one by one in a single commit', function
 
     expect($git('log', '-1', '--format=%s'))->toBe('Add jq')
         ->and($git('status', '--porcelain'))->toBe('?? notes.md')
-        ->and(syncLog()['commit'])->toBe(['repo' => $repo, 'message' => 'Add jq']);
+        ->and(syncLog()['commits'])->toBe([['repo' => $repo, 'message' => 'Add jq']]);
 });
 
 it("doesn't offer a commit when the repo isn't in a git checkout", function () {
