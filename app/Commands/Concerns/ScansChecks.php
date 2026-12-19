@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Commands\Concerns;
 
-use App\Commands\StatusCommand;
 use App\Contracts\SyncTarget;
 use App\Data\Check;
 use App\Support\AmbiguousHomebrew;
@@ -39,6 +38,7 @@ use function Laravel\Prompts\task;
 trait ScansChecks
 {
     use ChoosesHomebrew;
+    use ReadsChecksOption;
 
     /** How long scanEach() waits between looks at the commands its scans are running. */
     private const SCAN_POLL_MICROSECONDS = 2000;
@@ -114,18 +114,7 @@ trait ScansChecks
      */
     private function checksFromOption(array $checks): array
     {
-        $keys = array_filter(array_map(trim(...), explode(',', $this->option('checks'))));
-        $known = array_map(fn (Check $check) => $check->key(), $checks);
-        $unknown = array_diff($keys, $known);
-
-        if ($keys === []) {
-            throw new InvalidArgumentException('--checks needs at least one check. Checks: '.implode(', ', $known).'.');
-        }
-
-        if ($unknown !== []) {
-            throw new InvalidArgumentException('Unknown check "'.implode('", "', $unknown).'" in --checks. Checks: '.implode(', ', $known).'.');
-        }
-
+        $keys = $this->checkKeysFromOption(array_map(fn (Check $check) => $check->key(), $checks));
         $selected = array_values(array_filter($checks, fn (Check $check) => in_array($check->key(), $keys, true)));
 
         foreach ($selected as $check) {
@@ -269,8 +258,7 @@ trait ScansChecks
             $this->line($this->driftCount(count($items), $saved));
             $listed = $this->listsOnlyNew() ? array_values(array_filter($items, $saved->isNew(...))) : $items;
 
-            // sync shows what each side has under an item. status keeps to the detail.
-            $view = new DriftView($this->checksByKey, $this->output->getFormatter(), withSides: ! $this instanceof StatusCommand);
+            $view = new DriftView($this->checksByKey, $this->output->getFormatter(), withSides: $this->showsSides());
 
             foreach ($view->lines($listed, $saved) as $line) {
                 $this->line($line);
@@ -321,6 +309,15 @@ trait ScansChecks
         return $saved->since === null || ($saved->newCount() === 0 && ! $this->listsOnlyNew())
             ? "{$count} out of sync"
             : "{$count} out of sync, {$saved->newCount()} new since {$saved->since->format('M j, H:i')}";
+    }
+
+    /**
+     * Whether the list shows what each side has under an item. sync does; status overrides this
+     * to keep to the detail.
+     */
+    protected function showsSides(): bool
+    {
+        return true;
     }
 
     /**

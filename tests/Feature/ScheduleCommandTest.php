@@ -6,16 +6,12 @@ use App\Support\LaunchAgent;
 use Tests\Fakes\FakeShell;
 
 beforeEach(function () {
-    $this->dir = sys_get_temp_dir().'/dotsnitch-schedule-'.bin2hex(random_bytes(4));
+    $this->dir = tempDir();
     mkdir("{$this->dir}/repo", 0755, true);
     $this->service = 'gui/'.posix_getuid().'/'.LaunchAgent::LABEL;
     $this->plist = "{$this->dir}/Library/LaunchAgents/".LaunchAgent::LABEL.'.plist';
     $this->shell = new FakeShell;
     $this->app->instance(LaunchAgent::class, new LaunchAgent($this->shell, $this->dir, "{$this->dir}/schedule.log"));
-});
-
-afterEach(function () {
-    exec('rm -rf '.escapeshellarg($this->dir));
 });
 
 /**

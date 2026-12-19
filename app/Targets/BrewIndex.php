@@ -176,7 +176,7 @@ final class BrewIndex
             }
 
             if (! preg_match(self::UNAVAILABLE[$type], $result->errorOutput, $match) || ! in_array($match[1], $names, true)) {
-                return [[], $unknown, trim($result->errorOutput)];
+                return [[], $unknown, $result->error()];
             }
 
             $unknown[] = $match[1];

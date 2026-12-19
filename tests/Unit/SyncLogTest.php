@@ -12,13 +12,9 @@ use App\Sync\Step;
 use App\Sync\SyncLog;
 
 beforeEach(function () {
-    $this->dir = sys_get_temp_dir().'/dotsnitch-test-'.bin2hex(random_bytes(4));
+    $this->dir = tempDir();
     $this->install = new Decision(new DriftItem('brew', DriftKind::Missing, new Package('mpv', 'formula')), Action::Install);
     $this->step = new Step('brew install --formula mpv', fn () => []);
-});
-
-afterEach(function () {
-    exec('rm -rf '.escapeshellarg($this->dir));
 });
 
 it('saves the same file again after every step, so a run that dies keeps what it got done', function () {

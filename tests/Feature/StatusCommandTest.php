@@ -28,10 +28,6 @@ beforeEach(function () {
     $this->app->instance(LaunchAgent::class, new LaunchAgent(new FakeShell, $this->dir, "{$this->dir}/state/schedule.log"));
 });
 
-afterEach(function () {
-    exec('rm -rf '.escapeshellarg($this->dir));
-});
-
 /**
  * Saves a scan from Nov 20 that found $other in the Other check.
  *

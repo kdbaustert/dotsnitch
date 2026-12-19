@@ -8,6 +8,7 @@ use App\Contracts\ListsOutdated;
 use App\Contracts\ManifestFormat;
 use App\Contracts\SharesManifest;
 use App\Contracts\Shell;
+use App\Data\OutdatedPackage;
 use App\Data\Package;
 use App\Manifests\BrewfileLineFormat;
 use App\Manifests\CargoSpec;
@@ -114,7 +115,7 @@ final class Cargo extends PackageManagerTarget implements ListsOutdated, SharesM
 
             foreach ($this->lines([$this->binary('cargo'), 'search', '--limit', '1', $crate[1]]) as $found) {
                 if (preg_match(self::SEARCH_LINE, $found, $match) && $match[1] === $crate[1] && version_compare($match[2], $crate[2], '>')) {
-                    $outdated[] = ['package' => new Package($crate[1], 'crate', $crate[2]), 'latest' => $match[2]];
+                    $outdated[] = new OutdatedPackage(new Package($crate[1], 'crate', $crate[2]), $match[2]);
                 }
             }
         }

@@ -7,10 +7,10 @@ namespace App\Targets;
 use App\Contracts\ListsOutdated;
 use App\Contracts\ManifestFormat;
 use App\Contracts\SharesManifest;
+use App\Data\OutdatedPackage;
 use App\Data\Package;
 use App\Manifests\BrewfileLineFormat;
 use App\Manifests\MasSpec;
-use App\Sync\DriftItem;
 use App\Sync\DriftKind;
 use App\Sync\DriftReport;
 use Illuminate\Support\Collection;
@@ -120,7 +120,7 @@ final class Mas extends PackageManagerTarget implements ListsOutdated, SharesMan
 
         foreach ($this->lines([$this->binary('mas'), 'outdated']) as $line) {
             if (preg_match(self::OUTDATED_LINE, $line, $match)) {
-                $outdated[] = ['package' => new Package($match[2], 'app', $match[3]), 'latest' => $match[4]];
+                $outdated[] = new OutdatedPackage(new Package($match[2], 'app', $match[3]), $match[4]);
             }
         }
 
@@ -128,14 +128,11 @@ final class Mas extends PackageManagerTarget implements ListsOutdated, SharesMan
     }
 
     /**
-     * Gives missing and untracked apps their name as the detail.
+     * The app's name, since the id alone says nothing.
      */
-    protected function otherDrift(Collection $listed, Collection $installed, callable $log): array
+    protected function detailFor(DriftKind $kind, Package $package): ?string
     {
-        return [
-            ...$this->titled(DriftKind::Missing, $listed->diffKeys($installed)),
-            ...$this->titled(DriftKind::Untracked, $installed->except($listed->keys())),
-        ];
+        return $this->titles[$package->name] ?? null;
     }
 
     /**
@@ -153,18 +150,5 @@ final class Mas extends PackageManagerTarget implements ListsOutdated, SharesMan
     protected function uninstallCommand(Package $package): array
     {
         return ['/usr/bin/sudo', $this->binary('mas'), 'uninstall', $package->name];
-    }
-
-    /**
-     * @param  Collection<string, Package>  $packages
-     * @return list<DriftItem> one per package whose name is known
-     */
-    private function titled(DriftKind $kind, Collection $packages): array
-    {
-        return $packages
-            ->filter(fn (Package $package) => isset($this->titles[$package->name]))
-            ->map(fn (Package $package) => new DriftItem($this->key(), $kind, $package, $this->titles[$package->name]))
-            ->values()
-            ->all();
     }
 }

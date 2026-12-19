@@ -166,6 +166,14 @@ it('returns brew stderr when a lookup fails some other way', function () {
         ->and($error)->toBe('Error: no network');
 });
 
+it('returns the exit code when a failed lookup prints nothing', function () {
+    $this->shell->expect([BREW, 'info', '--json=v2', '--cask', 'superduper'], exitCode: 1);
+
+    [, , $error] = indexFor($this->shell)->lookUp('cask', ['superduper']);
+
+    expect($error)->toBe('exited with code 1');
+});
+
 it("throws when a lookup succeeds but isn't brew info JSON", function () {
     $this->shell->expect([BREW, 'info', '--json=v2', '--cask', 'superduper'], "Warning: something\n");
 

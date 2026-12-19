@@ -8,6 +8,7 @@ use App\Contracts\ListsOutdated;
 use App\Contracts\ManifestFormat;
 use App\Contracts\SharesManifest;
 use App\Contracts\Shell;
+use App\Data\OutdatedPackage;
 use App\Data\Package;
 use App\Manifests\BrewfileLineFormat;
 use App\Manifests\PythonSpec;
@@ -103,7 +104,7 @@ final class Uv extends PackageManagerTarget implements ListsOutdated, SharesMani
 
         foreach ($this->lines([$this->binary('uv'), 'tool', 'list', '--outdated']) as $line) {
             if (preg_match(self::OUTDATED_LINE, $line, $match)) {
-                $outdated[] = ['package' => new Package(PythonSpec::normalized($match[1]), 'package', $match[2]), 'latest' => $match[3]];
+                $outdated[] = new OutdatedPackage(new Package(PythonSpec::normalized($match[1]), 'package', $match[2]), $match[3]);
             }
         }
 

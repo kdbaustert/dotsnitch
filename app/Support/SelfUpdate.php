@@ -19,7 +19,11 @@ final class SelfUpdate
     /**
      * @param  string  $releases  where the builds and checksums.txt are, without a trailing slash
      */
-    public function __construct(private readonly Shell $shell, private readonly string $releases = self::RELEASES) {}
+    public function __construct(
+        private readonly Shell $shell,
+        private readonly Machine $machine,
+        private readonly string $releases = self::RELEASES,
+    ) {}
 
     /**
      * Downloads next to the binary and renames over it, so a failed download leaves the old one
@@ -76,13 +80,11 @@ final class SelfUpdate
     }
 
     /**
-     * sysctl answers for the hardware, so an Intel build running under Rosetta still gets arm64.
+     * Asks the hardware, so an Intel build running under Rosetta still gets arm64.
      */
     private function asset(): string
     {
-        $arm64 = $this->shell->run(['/usr/sbin/sysctl', '-in', 'hw.optional.arm64']);
-
-        return trim($arm64->output) === '1' ? 'dotsnitch-arm64' : 'dotsnitch-x86_64';
+        return $this->machine->isAppleSilicon() ? 'dotsnitch-arm64' : 'dotsnitch-x86_64';
     }
 
     /**

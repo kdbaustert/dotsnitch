@@ -154,12 +154,25 @@ function fakeTarget(string $key, bool $fails, bool $available = true): SyncTarge
 }
 
 /**
+ * A new empty directory, removed when the test run ends. Its realpath, since /var is a link to
+ * /private/var on macOS.
+ */
+function tempDir(): string
+{
+    $dir = sys_get_temp_dir().'/dotsnitch-test-'.bin2hex(random_bytes(4));
+    mkdir($dir, 0755, true);
+    register_shutdown_function(fn () => exec('rm -rf '.escapeshellarg($dir)));
+
+    return realpath($dir);
+}
+
+/**
  * A Mac with one Homebrew, an empty Brewfile in a saved repo, and no login shell to read. Sets
- * $test->dir and $test->settings; the caller's afterEach removes the directory.
+ * $test->dir and $test->settings.
  */
 function fakeMac(TestCase $test): void
 {
-    $test->dir = sys_get_temp_dir().'/dotsnitch-test-'.bin2hex(random_bytes(4));
+    $test->dir = tempDir();
     mkdir("{$test->dir}/repo", 0755, true);
     mkdir("{$test->dir}/brew/bin", 0755, true);
     touch("{$test->dir}/repo/Brewfile");

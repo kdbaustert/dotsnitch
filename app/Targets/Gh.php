@@ -7,6 +7,7 @@ namespace App\Targets;
 use App\Contracts\ListsOutdated;
 use App\Contracts\ManifestFormat;
 use App\Contracts\Shell;
+use App\Data\OutdatedPackage;
 use App\Data\Package;
 use App\Manifests\GhSpec;
 use App\Support\ManifestEditor;
@@ -106,7 +107,7 @@ final class Gh extends PackageManagerTarget implements ListsOutdated
         foreach ($this->lines([$this->binary('gh'), 'extension', 'upgrade', '--all', '--dry-run']) as $line) {
             if (preg_match(self::UPGRADE_LINE, $line, $match)) {
                 $name = $byDirectory->get("gh-{$match[1]}")->name ?? "gh-{$match[1]}";
-                $outdated[] = ['package' => new Package($name, 'extension', $match[2]), 'latest' => $match[3]];
+                $outdated[] = new OutdatedPackage(new Package($name, 'extension', $match[2]), $match[3]);
             }
         }
 

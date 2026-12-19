@@ -127,13 +127,7 @@ final class RepoState implements ScansWholeRepo, SyncTarget
 
     public function actionsFor(DriftItem $item): array
     {
-        $labels = [];
-
-        foreach ([...self::ACTIONS[$item->kind->value] ?? [], Action::Skip] as $action) {
-            $labels[$action->value] = $action->label();
-        }
-
-        return $labels;
+        return Action::labels([...self::ACTIONS[$item->kind->value] ?? [], Action::Skip]);
     }
 
     /**

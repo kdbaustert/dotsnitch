@@ -5,8 +5,9 @@ declare(strict_types=1);
 namespace App\Commands;
 
 use App\Commands\Concerns\ChoosesHomebrew;
+use App\Commands\Concerns\ReadsChecksOption;
 use App\Contracts\ListsOutdated;
-use App\Data\Package;
+use App\Data\OutdatedPackage;
 use App\Support\PathResolver;
 use ErrorException;
 use Fiber;
@@ -21,6 +22,7 @@ use function Laravel\Prompts\table;
 final class OutdatedCommand extends Command
 {
     use ChoosesHomebrew;
+    use ReadsChecksOption;
 
     /** How long the wait for one package manager sleeps between looks at the commands running. */
     private const POLL_MICROSECONDS = 2000;
@@ -111,18 +113,7 @@ final class OutdatedCommand extends Command
             return array_filter($all, fn (ListsOutdated $target) => $target->isAvailable());
         }
 
-        $keys = array_filter(array_map(trim(...), explode(',', $this->option('checks'))));
-        $unknown = array_diff($keys, array_keys($all));
-
-        if ($keys === []) {
-            throw new InvalidArgumentException('--checks needs at least one check. Checks: '.implode(', ', array_keys($all)).'.');
-        }
-
-        if ($unknown !== []) {
-            throw new InvalidArgumentException('Unknown check "'.implode('", "', $unknown).'" in --checks. Checks: '.implode(', ', array_keys($all)).'.');
-        }
-
-        $selected = array_intersect_key($all, array_flip($keys));
+        $selected = array_intersect_key($all, array_flip($this->checkKeysFromOption(array_keys($all))));
 
         foreach ($selected as $target) {
             if (! $target->isAvailable()) {
@@ -135,7 +126,7 @@ final class OutdatedCommand extends Command
 
     /**
      * @param  array<string, ListsOutdated>  $targets
-     * @param  array<string, list<array{package: Package, latest: string}>|RuntimeException|ErrorException>  $answers
+     * @param  array<string, list<OutdatedPackage>|RuntimeException|ErrorException>  $answers
      */
     private function printTable(array $targets, array $answers, bool $failed): void
     {
@@ -148,8 +139,8 @@ final class OutdatedCommand extends Command
                 continue;
             }
 
-            foreach ($answer as ['package' => $package, 'latest' => $latest]) {
-                $rows[] = [$targets[$key]->label(), $package->name, $package->version ?? '', $latest];
+            foreach ($answer as $outdated) {
+                $rows[] = [$targets[$key]->label(), $outdated->package->name, $outdated->package->version ?? '', $outdated->latest];
             }
         }
 
@@ -164,7 +155,7 @@ final class OutdatedCommand extends Command
      * A package manager that couldn't be asked has its error and no packages.
      *
      * @param  array<string, ListsOutdated>  $targets
-     * @param  array<string, list<array{package: Package, latest: string}>|RuntimeException|ErrorException>  $answers
+     * @param  array<string, list<OutdatedPackage>|RuntimeException|ErrorException>  $answers
      */
     private function printJson(array $targets, array $answers): void
     {
@@ -174,10 +165,10 @@ final class OutdatedCommand extends Command
             $checks[$key] = [
                 'label' => $targets[$key]->label(),
                 'error' => is_array($answer) ? null : $answer->getMessage(),
-                'packages' => array_map(fn (array $outdated) => [
-                    'item' => $outdated['package']->key(),
-                    'installed' => $outdated['package']->version,
-                    'latest' => $outdated['latest'],
+                'packages' => array_map(fn (OutdatedPackage $outdated) => [
+                    'item' => $outdated->package->key(),
+                    'installed' => $outdated->package->version,
+                    'latest' => $outdated->latest,
                 ], is_array($answer) ? $answer : []),
             ];
         }

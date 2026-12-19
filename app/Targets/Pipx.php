@@ -7,6 +7,7 @@ namespace App\Targets;
 use App\Contracts\ListsOutdated;
 use App\Contracts\ManifestFormat;
 use App\Contracts\Shell;
+use App\Data\OutdatedPackage;
 use App\Data\Package;
 use App\Manifests\PythonSpec;
 use App\Support\ManifestEditor;
@@ -104,7 +105,7 @@ final class Pipx extends PackageManagerTarget implements ListsOutdated
         $listed = $this->json([$this->binary('pipx'), 'list', '--outdated', '--output', 'json'])['data']['packages'] ?? [];
 
         return array_values(array_map(
-            fn (array $entry) => ['package' => new Package(PythonSpec::normalized($entry['package']), 'package', $entry['version']), 'latest' => $entry['latest_version']],
+            fn (array $entry) => new OutdatedPackage(new Package(PythonSpec::normalized($entry['package']), 'package', $entry['version']), $entry['latest_version']),
             array_filter($listed, fn (array $entry) => ! ($entry['injected'] ?? false)),
         ));
     }

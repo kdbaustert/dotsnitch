@@ -43,7 +43,7 @@ final class BrewfileEdit extends LineBasedEdit
      */
     public function add(Package $package): void
     {
-        if ($this->linesOf($package) !== []) {
+        if ($this->lists($package)) {
             return;
         }
 
@@ -58,23 +58,13 @@ final class BrewfileEdit extends LineBasedEdit
      * Keeps the old line's indent, options and comment. Not for a mas line, whose id is one of
      * those options.
      */
-    public function replace(Package $old, Package $new): bool
+    protected function renamedLine(string $line, Package $old, Package $new): string
     {
-        if ($this->linesOf($new) !== []) {
-            return $this->remove($old);
-        }
-
-        $found = $this->linesOf($old);
-
-        foreach ($found as $index) {
-            $this->lines[$index] = preg_replace_callback(
-                $this->patternFor($old),
-                fn (array $match) => $match[1].$this->directiveOf($new).$match[2].$match[3].$new->name.$match[3],
-                $this->lines[$index],
-            );
-        }
-
-        return $found !== [];
+        return (string) preg_replace_callback(
+            $this->patternFor($old),
+            fn (array $match) => $match[1].$this->directiveOf($new).$match[2].$match[3].$new->name.$match[3],
+            $line,
+        );
     }
 
     /**

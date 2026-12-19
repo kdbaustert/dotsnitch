@@ -10,7 +10,6 @@ afterEach(function () {
     // Prompts keeps its config in statics, so the fallback switched on below would reach later tests.
     Prompt::interactive(false);
     (new ReflectionProperty(Prompt::class, 'shouldFallback'))->setValue(null, false);
-    exec('rm -rf '.escapeshellarg($this->dir));
 });
 
 it('writes what is installed into a new file for a check with no manifest', function () {

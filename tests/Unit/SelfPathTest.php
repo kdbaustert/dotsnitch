@@ -9,18 +9,13 @@ it('runs itself from source as PHP plus the entry script', function () {
 });
 
 it('runs the standalone build as just the binary, with symlinks resolved', function () {
-    $dir = realpath(sys_get_temp_dir()).'/dotsnitch-self-'.bin2hex(random_bytes(4));
-    mkdir($dir);
+    $dir = tempDir();
     touch("{$dir}/dotsnitch");
     symlink("{$dir}/dotsnitch", "{$dir}/linked");
 
-    try {
-        // micro leaves PHP_BINARY empty; other runtimes name the binary itself.
-        expect(SelfPath::forRuntime('', "{$dir}/linked"))->toBe(["{$dir}/dotsnitch"])
-            ->and(SelfPath::forRuntime("{$dir}/dotsnitch", "{$dir}/linked"))->toBe(["{$dir}/dotsnitch"]);
-    } finally {
-        exec('rm -rf '.escapeshellarg($dir));
-    }
+    // micro leaves PHP_BINARY empty; other runtimes name the binary itself.
+    expect(SelfPath::forRuntime('', "{$dir}/linked"))->toBe(["{$dir}/dotsnitch"])
+        ->and(SelfPath::forRuntime("{$dir}/dotsnitch", "{$dir}/linked"))->toBe(["{$dir}/dotsnitch"]);
 });
 
 it('runs a PHAR with the PHP that started it', function () {

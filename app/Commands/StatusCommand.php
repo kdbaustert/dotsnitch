@@ -110,6 +110,14 @@ final class StatusCommand extends Command
     }
 
     /**
+     * status keeps to the detail, so a long list stays short.
+     */
+    protected function showsSides(): bool
+    {
+        return false;
+    }
+
+    /**
      * A check that failed has its error and no items.
      *
      * @param  array<string, DriftReport|RuntimeException>  $reports

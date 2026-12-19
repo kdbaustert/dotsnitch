@@ -7,7 +7,7 @@ use App\Support\SelfPath;
 use App\Support\StatusLock;
 
 beforeEach(function () {
-    $this->dir = sys_get_temp_dir().'/dotsnitch-quiet-'.bin2hex(random_bytes(4));
+    $this->dir = tempDir();
     $this->state = "{$this->dir}/dotsnitch";
     mkdir($this->state, 0755, true);
     $this->environment = ['XDG_STATE_HOME' => $this->dir];
@@ -15,10 +15,6 @@ beforeEach(function () {
     $this->spawn = function (array $command) {
         $this->spawned[] = $command;
     };
-});
-
-afterEach(function () {
-    exec('rm -rf '.escapeshellarg($this->dir));
 });
 
 /**

@@ -2,14 +2,13 @@
 
 declare(strict_types=1);
 
+use App\Data\DefaultsWrite;
 use App\Manifests\DefaultsScript;
 
 /**
  * Parses one script line and returns the write, or null when the line isn't one it can compare.
- *
- * @return ?array<string, mixed>
  */
-function parseDefaultsLine(string $line, string $home = '/Users/me'): ?array
+function parseDefaultsLine(string $line, string $home = '/Users/me'): ?DefaultsWrite
 {
     $path = tempnam(sys_get_temp_dir(), 'defaults');
     file_put_contents($path, $line."\n");
@@ -21,7 +20,7 @@ function parseDefaultsLine(string $line, string $home = '/Users/me'): ?array
 }
 
 it('reads a line with quotes off', function (string $line, string $value) {
-    expect(parseDefaultsLine($line)['value'])->toBe($value);
+    expect(parseDefaultsLine($line)->value)->toBe($value);
 })->with([
     'bare' => ['defaults write com.apple.dock tilesize -int 36', '36'],
     'single quotes' => ["defaults write com.apple.finder FXPreferredViewStyle -string 'Nlsv'", 'Nlsv'],
@@ -32,7 +31,7 @@ it('reads a line with quotes off', function (string $line, string $value) {
 ]);
 
 it('fills in $HOME, ${HOME} and a leading ~', function (string $line, string $value) {
-    expect(parseDefaultsLine($line)['value'])->toBe($value);
+    expect(parseDefaultsLine($line)->value)->toBe($value);
 })->with([
     'bare $HOME' => ['defaults write com.apple.screencapture location -string $HOME/Pictures', '/Users/me/Pictures'],
     'braced' => ['defaults write com.apple.screencapture location -string "${HOME}/Pictures"', '/Users/me/Pictures'],
@@ -61,25 +60,25 @@ it('skips a line it cannot read the way the shell would', function (string $line
 it('drops a trailing comment', function () {
     $write = parseDefaultsLine('defaults write com.apple.dock tilesize -int 36 # smaller icons');
 
-    expect($write['value'])->toBe('36')
-        ->and($write['command'])->toBe(['defaults', 'write', 'com.apple.dock', 'tilesize', '-int', '36']);
+    expect($write->value)->toBe('36')
+        ->and($write->command)->toBe(['defaults', 'write', 'com.apple.dock', 'tilesize', '-int', '36']);
 });
 
 it('keeps a # inside quotes', function () {
-    expect(parseDefaultsLine("defaults write com.apple.dock a -string 'a # b'")['value'])->toBe('a # b');
+    expect(parseDefaultsLine("defaults write com.apple.dock a -string 'a # b'")->value)->toBe('a # b');
 });
 
 it('spells -g and -globalDomain NSGlobalDomain', function (string $flag) {
-    expect(parseDefaultsLine("defaults write {$flag} KeyRepeat -int 2")['domain'])->toBe('NSGlobalDomain');
+    expect(parseDefaultsLine("defaults write {$flag} KeyRepeat -int 2")->domain)->toBe('NSGlobalDomain');
 })->with(['-g', '-globalDomain']);
 
 it('reads the type of each line', function (string $line, ?string $type, string $value) {
     $write = parseDefaultsLine($line);
 
-    expect($write['type'])->toBe($type)
-        ->and($write['value'])->toBe($value)
-        ->and($write['domain'])->toBe('d')
-        ->and($write['key'])->toBe('k');
+    expect($write->type)->toBe($type)
+        ->and($write->value)->toBe($value)
+        ->and($write->domain)->toBe('d')
+        ->and($write->key)->toBe('k');
 })->with([
     '-bool' => ['defaults write d k -bool true', '-bool', 'true'],
     '-boolean' => ['defaults write d k -boolean yes', '-boolean', 'yes'],
@@ -97,7 +96,7 @@ it('lets a later line for the same setting win', function () {
     $writes = (new DefaultsScript('/Users/me'))->writesIn($path, 'defaults', fn () => null);
     unlink($path);
 
-    expect($writes)->toHaveCount(1)->and($writes['d:k']['value'])->toBe('2')->and($writes['d:k']['line'])->toBe(1);
+    expect($writes)->toHaveCount(1)->and($writes['d:k']->value)->toBe('2')->and($writes['d:k']->line)->toBe(1);
 });
 
 it('logs how many lines it could not compare', function () {
@@ -115,7 +114,9 @@ it('logs how many lines it could not compare', function () {
 });
 
 it('matches what defaults read prints for each type', function (?string $type, string $value, string $current, bool $matches) {
-    expect((new DefaultsScript(''))->matches(['type' => $type, 'value' => $value], $current))->toBe($matches);
+    $write = new DefaultsWrite('d', 'k', $type, $value, [], 'macos.sh', '/macos.sh', 0, '');
+
+    expect((new DefaultsScript(''))->matches($write, $current))->toBe($matches);
 })->with([
     'bool true' => ['-bool', 'true', '1', true],
     'bool yes' => ['-boolean', 'YES', '1', true],
@@ -157,7 +158,7 @@ it('refuses a value one line cannot hold', function (string $value) {
 it('reads back what shellWord wrote', function (string $value) {
     $write = parseDefaultsLine('defaults write d k -string '.(new DefaultsScript('/Users/me'))->shellWord($value));
 
-    expect($write['value'])->toBe($value);
+    expect($write->value)->toBe($value);
 })->with(['plain', 'two words', "it's", "it's a\\b", 'say "hi"', '#hash']);
 
 it('swaps the value and leaves indent, type and comment alone', function () {

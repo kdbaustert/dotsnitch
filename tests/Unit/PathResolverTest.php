@@ -10,14 +10,10 @@ use Tests\Fakes\FakeShell;
 const LOGIN_COMMAND = ['/bin/zsh', '+m', '-lic', 'printf __DOTSNITCH_ENV__; /usr/bin/env -0'];
 
 beforeEach(function () {
-    $this->dir = sys_get_temp_dir().'/dotsnitch-test-'.bin2hex(random_bytes(4));
+    $this->dir = tempDir();
     mkdir("{$this->dir}/home", 0755, true);
     $this->settings = new UserSettings("{$this->dir}/config.json");
     $this->inherited = ['SHELL' => '/bin/zsh', 'HOME' => "{$this->dir}/home", 'PATH' => '/usr/bin:/bin'];
-});
-
-afterEach(function () {
-    exec('rm -rf '.escapeshellarg($this->dir));
 });
 
 /**

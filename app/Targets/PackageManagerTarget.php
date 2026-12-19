@@ -10,6 +10,7 @@ use App\Contracts\ManifestFormat;
 use App\Contracts\PackageSpec;
 use App\Contracts\Shell;
 use App\Contracts\SyncTarget;
+use App\Data\OutdatedPackage;
 use App\Data\Package;
 use App\Manifests\BashArrayFormat;
 use App\Manifests\BrewfileLineFormat;
@@ -129,9 +130,9 @@ abstract class PackageManagerTarget implements ComparesSides, SyncTarget
         $tracked = [...$listed->keys(), ...$this->trackedImplicitly($listed)];
 
         $missing = $listed->diffKeys($installed)
-            ->map(fn (Package $package) => new DriftItem($this->key(), DriftKind::Missing, $package));
+            ->map(fn (Package $package) => new DriftItem($this->key(), DriftKind::Missing, $package, $this->detailFor(DriftKind::Missing, $package)));
         $untracked = $installed->except($tracked)
-            ->map(fn (Package $package) => new DriftItem($this->key(), DriftKind::Untracked, $package));
+            ->map(fn (Package $package) => new DriftItem($this->key(), DriftKind::Untracked, $package, $this->detailFor(DriftKind::Untracked, $package)));
         $offPin = $listed->intersectByKeys($installed)
             ->filter(fn (Package $package, string $key) => $package->version !== null
                 && $installed[$key]->version !== null
@@ -230,6 +231,14 @@ abstract class PackageManagerTarget implements ComparesSides, SyncTarget
     protected function trackedImplicitly(Collection $listed): array
     {
         return [];
+    }
+
+    /**
+     * A note under a missing or untracked package, such as an app's name. Called after installed().
+     */
+    protected function detailFor(DriftKind $kind, Package $package): ?string
+    {
+        return null;
     }
 
     /**
@@ -365,7 +374,7 @@ abstract class PackageManagerTarget implements ComparesSides, SyncTarget
      * Reads npm's and pnpm's outdated JSON: an object of entries keyed by package name.
      *
      * @param  list<string>  $command
-     * @return list<array{package: Package, latest: string}>
+     * @return list<OutdatedPackage>
      *
      * @throws RuntimeException when there's no JSON to read
      */
@@ -375,7 +384,7 @@ abstract class PackageManagerTarget implements ComparesSides, SyncTarget
         $listed = array_filter($this->json($command), fn (mixed $entry) => is_string($entry['latest'] ?? null));
 
         return array_map(
-            fn (array $entry, string $name) => ['package' => new Package($name, 'package', $entry['current'] ?? null), 'latest' => $entry['latest']],
+            fn (array $entry, string $name) => new OutdatedPackage(new Package($name, 'package', $entry['current'] ?? null), $entry['latest']),
             $listed,
             array_keys($listed),
         );

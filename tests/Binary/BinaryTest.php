@@ -23,17 +23,12 @@ beforeEach(function () {
         throw new RuntimeException('Set DOTSNITCH_BINARY to the built dotsnitch, such as builds/dotsnitch-arm64.');
     }
 
-    $this->home = realpath(sys_get_temp_dir()).'/dotsnitch-binary-'.bin2hex(random_bytes(4));
+    $this->home = tempDir();
     $this->repo = "{$this->home}/dotfiles";
-    mkdir($this->home);
     exec('cp -R '.escapeshellarg(dirname(__DIR__).'/Fixtures/dotfiles').' '.escapeshellarg($this->repo));
     exec('git -C '.escapeshellarg($this->repo).' init --quiet');
     // dotsnitch finds the repo from a link already pointing into it. ~/.zshrc isn't linked yet.
     symlink("{$this->repo}/gitconfig", "{$this->home}/.gitconfig");
-});
-
-afterEach(function () {
-    exec('rm -rf '.escapeshellarg($this->home));
 });
 
 /**

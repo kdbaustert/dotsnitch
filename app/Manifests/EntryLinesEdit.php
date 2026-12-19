@@ -63,7 +63,7 @@ abstract class EntryLinesEdit extends LineBasedEdit
      */
     public function add(Package $package): void
     {
-        if ($this->linesOf($package) !== []) {
+        if ($this->lists($package)) {
             return;
         }
 
@@ -75,23 +75,13 @@ abstract class EntryLinesEdit extends LineBasedEdit
     /**
      * Keeps the old line's indent, quotes and comment. The old pin is dropped.
      */
-    public function replace(Package $old, Package $new): bool
+    protected function renamedLine(string $line, Package $old, Package $new): string
     {
-        if ($this->linesOf($new) !== []) {
-            return $this->remove($old);
-        }
-
-        $found = $this->linesOf($old);
-
-        foreach ($found as $index) {
-            $this->lines[$index] = preg_replace_callback(
-                self::ENTRY_LINE,
-                fn (array $match) => $match[1].$match[2].$new->name.$match[2].$match[4],
-                $this->lines[$index],
-            );
-        }
-
-        return $found !== [];
+        return (string) preg_replace_callback(
+            self::ENTRY_LINE,
+            fn (array $match) => $match[1].$match[2].$new->name.$match[2].$match[4],
+            $line,
+        );
     }
 
     /**

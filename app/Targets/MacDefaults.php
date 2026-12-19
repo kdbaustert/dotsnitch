@@ -7,6 +7,7 @@ namespace App\Targets;
 use App\Contracts\Shell;
 use App\Contracts\SyncTarget;
 use App\Data\DefaultsSnapshot;
+use App\Data\DefaultsWrite;
 use App\Data\Package;
 use App\Manifests\DefaultsScript;
 use App\Support\JsonFile;
@@ -90,7 +91,7 @@ final class MacDefaults implements SyncTarget
     /** How many settings of a type one line can't write are named. Listing every setting finds dozens. */
     private const NAMED = 5;
 
-    /** @var array<string, array{domain: string, key: string, type: ?string, value: string, command: list<string>, script: string, path: string, line: int, text: string}> the line for each item of the last scan, by subject key */
+    /** @var array<string, DefaultsWrite> the line for each item of the last scan, by subject key */
     private array $writes = [];
 
     /** @var array<string, string> what this Mac had for each item of the last scan, by subject key; no entry when it had none */
@@ -188,7 +189,7 @@ final class MacDefaults implements SyncTarget
         $result = $this->shell->run([$this->defaults(), 'read']);
 
         if (! $result->successful()) {
-            throw new RuntimeException(trim($result->errorOutput) ?: "defaults read exited with code {$result->exitCode}");
+            throw new RuntimeException("defaults read: {$result->error()}");
         }
 
         return DefaultsSnapshot::parse($result->output)->only(self::SYSTEM_DOMAINS)->without(self::BOOKKEEPING);
@@ -220,23 +221,16 @@ final class MacDefaults implements SyncTarget
         $setting = $item->subject->key();
 
         if ($item->kind === DriftKind::Untracked) {
-            return [
-                Action::AddToManifest->value => Action::AddToManifest->label(),
-                Action::Ignore->value => Action::Ignore->label(),
-                Action::Skip->value => Action::Skip->label(),
-            ];
+            return Action::labels([Action::AddToManifest, Action::Ignore, Action::Skip]);
         }
 
-        $actions = [Action::Write->value => Action::Write->label()];
+        $actions = Action::labels([Action::Write]);
 
         if (isset($this->values[$setting], $this->writes[$setting])) {
-            $actions[Action::UpdateManifest->value] = "Change {$this->writes[$setting]['script']} to match";
+            $actions[Action::UpdateManifest->value] = "Change {$this->writes[$setting]->script} to match";
         }
 
-        return $actions + [
-            Action::Ignore->value => Action::Ignore->label(),
-            Action::Skip->value => Action::Skip->label(),
-        ];
+        return $actions + Action::labels([Action::Ignore, Action::Skip]);
     }
 
     /**
@@ -280,7 +274,7 @@ final class MacDefaults implements SyncTarget
      * snapshot, and is passed over.
      *
      * @param  list<array{string, string}>  $changed  the domain and key of each
-     * @param  array<string, array{domain: string, key: string, type: ?string, value: string, command: list<string>, script: string, path: string, line: int, text: string}>  $writes
+     * @param  array<string, DefaultsWrite>  $writes
      * @param  callable(string): void  $log
      * @return list<DriftItem>
      */
@@ -306,13 +300,12 @@ final class MacDefaults implements SyncTarget
                 continue;
             }
 
-            $current = $this->shell->run([$this->defaults(), 'read', $domain, $key]);
+            $value = $this->readValue($domain, $key);
 
-            if (! $current->successful()) {
+            if ($value === null) {
                 continue;
             }
 
-            $value = rtrim($current->output, "\n");
             $write = $writes[$setting->key()] ?? null;
 
             if ($write === null) {
@@ -333,7 +326,7 @@ final class MacDefaults implements SyncTarget
     }
 
     /**
-     * @param  array<string, array{domain: string, key: string}>  $writes
+     * @param  array<string, DefaultsWrite>  $writes
      * @return array<string, ?string> what `defaults read` printed for each, keyed like $writes; null when it isn't set
      */
     private function currentValues(array $writes): array
@@ -341,23 +334,31 @@ final class MacDefaults implements SyncTarget
         $values = [];
 
         foreach (array_chunk($writes, self::READS_AT_ONCE, preserve_keys: true) as $chunk) {
-            $values += SideBySide::run(array_map(fn (array $write) => function () use ($write) {
-                $current = $this->shell->run([$this->defaults(), 'read', $write['domain'], $write['key']]);
-
-                return $current->successful() ? rtrim($current->output, "\n") : null;
-            }, $chunk));
+            $values += SideBySide::run(array_map(
+                fn (DefaultsWrite $write) => fn () => $this->readValue($write->domain, $write->key),
+                $chunk,
+            ));
         }
 
         return $values;
     }
 
     /**
-     * @param  array{domain: string, key: string, type: ?string, value: string, command: list<string>, script: string, path: string, line: int, text: string}  $write
+     * @return ?string what `defaults read` printed; null when the setting isn't set
+     */
+    private function readValue(string $domain, string $key): ?string
+    {
+        $current = $this->shell->run([$this->defaults(), 'read', $domain, $key]);
+
+        return $current->successful() ? rtrim($current->output, "\n") : null;
+    }
+
+    /**
      * @param  ?string  $current  null when the setting isn't set on this Mac
      */
-    private function differs(array $write, ?string $current): DriftItem
+    private function differs(DefaultsWrite $write, ?string $current): DriftItem
     {
-        $setting = new Package($write['key'], $write['domain']);
+        $setting = new Package($write->key, $write->domain);
         $this->writes[$setting->key()] = $write;
 
         if ($current !== null) {
@@ -365,14 +366,14 @@ final class MacDefaults implements SyncTarget
         }
 
         return new DriftItem($this->key(), DriftKind::Differs, $setting, $current === null
-            ? "isn't set, {$write['script']} writes {$write['value']}"
-            : "is {$current}, {$write['script']} writes {$write['value']}");
+            ? "isn't set, {$write->script} writes {$write->value}"
+            : "is {$current}, {$write->script} writes {$write->value}");
     }
 
     private function writeStep(DriftItem $item): Step
     {
         $setting = $item->subject->key();
-        $command = ($this->writes[$setting] ?? throw new RuntimeException("{$setting} wasn't in the last scan"))['command'];
+        $command = ($this->writes[$setting] ?? throw new RuntimeException("{$setting} wasn't in the last scan"))->command;
 
         // A setting that had no value is taken back by deleting it. One that had a value isn't.
         $undo = isset($this->values[$setting]) ? [] : [[$this->defaults(), 'delete', $item->subject->type, $item->subject->name]];
@@ -392,19 +393,19 @@ final class MacDefaults implements SyncTarget
         $setting = $item->subject->key();
         $write = $this->writes[$setting] ?? throw new RuntimeException("{$setting} wasn't in the last scan");
         $value = $this->values[$setting] ?? throw new RuntimeException("{$setting} isn't set on this Mac");
-        $word = $this->script->shellWord($this->script->valueFor($write['type'], $value));
+        $word = $this->script->shellWord($this->script->valueFor($write->type, $value));
 
-        return new Step("Change {$setting} to {$word} in {$write['script']}", fn () => $this->editor->edit(
-            $write['path'],
+        return new Step("Change {$setting} to {$word} in {$write->script}", fn () => $this->editor->edit(
+            $write->path,
             function (string $contents) use ($write, $word) {
                 $lines = explode("\n", $contents);
-                $at = array_search($write['text'], array_slice($lines, $write['line'], preserve_keys: true), true);
+                $at = array_search($write->text, array_slice($lines, $write->line, preserve_keys: true), true);
 
                 if ($at === false) {
-                    throw new RuntimeException("{$write['script']} changed since the scan");
+                    throw new RuntimeException("{$write->script} changed since the scan");
                 }
 
-                $lines[$at] = $this->script->withValue($write['text'], $word);
+                $lines[$at] = $this->script->withValue($write->text, $word);
 
                 return implode("\n", $lines);
             },
@@ -435,7 +436,7 @@ final class MacDefaults implements SyncTarget
      *
      * @param  list<string>  $manifests
      * @param  callable(string): void  $log
-     * @return array<string, array{domain: string, key: string, type: ?string, value: string, command: list<string>, script: string, path: string, line: int, text: string}>
+     * @return array<string, DefaultsWrite>
      */
     private function writesInEach(array $manifests, callable $log): array
     {

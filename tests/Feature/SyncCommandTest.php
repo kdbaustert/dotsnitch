@@ -45,7 +45,6 @@ afterEach(function () {
     // testing env from answerWithQuestions() would reach every later test without this.
     Prompt::interactive(false);
     (new ReflectionProperty(Prompt::class, 'shouldFallback'))->setValue(null, false);
-    exec('rm -rf '.escapeshellarg($this->dir));
 });
 
 it('keeps scanning after one check fails and exits with failure', function () {

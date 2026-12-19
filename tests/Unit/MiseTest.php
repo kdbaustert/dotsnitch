@@ -12,9 +12,8 @@ use Tests\Fakes\FakeShell;
 
 // A stand-in `mise` on PATH, so the commands are the same on any machine and never run.
 beforeEach(function () {
-    $dir = sys_get_temp_dir().'/dotsnitch-test-'.bin2hex(random_bytes(4));
-    mkdir("{$dir}/bin", 0755, true);
-    $this->dir = realpath($dir);
+    $this->dir = tempDir();
+    mkdir("{$this->dir}/bin");
     $this->mise = "{$this->dir}/bin/mise";
     file_put_contents($this->mise, "#!/bin/sh\n");
     chmod($this->mise, 0755);
@@ -32,10 +31,6 @@ beforeEach(function () {
     $login = (new FakeShell)->expect(['/bin/zsh', '+m', '-lic', 'printf __DOTSNITCH_ENV__; /usr/bin/env -0'], exitCode: 1);
     $this->shell = new FakeShell;
     $this->check = new Mise($this->shell, new PathResolver($login, $settings, $inherited));
-});
-
-afterEach(function () {
-    exec('rm -rf '.escapeshellarg($this->dir));
 });
 
 /**
@@ -106,6 +101,19 @@ it('reports a tool missing in several versions once, and installs them together'
         ->and($items[0]->subject->version)->toBeNull()
         ->and($items[0]->detail)->toBe('20.1.0, 22.2.0')
         ->and(($step->run)()['undo'])->toBe([[$this->mise, 'uninstall', 'node@20.1.0', 'node@22.2.0']]);
+});
+
+it('lists a version the base file and an overlay both ask for once', function () {
+    $overlay = "{$this->dir}/overlay.toml";
+    file_put_contents($overlay, "[tools]\nnode = \"22\"\n");
+    $this->shell
+        ->expect([$this->mise, 'ls', '--missing', '--json'], miseListing(['node' => ['22.1.0', $this->config]]))
+        ->expect([$this->mise, 'ls', '--missing', '--json'], miseListing(['node' => ['22.1.0', $overlay]]));
+
+    [$item] = $this->check->scan([$this->config, $overlay], fn () => null)->items;
+
+    expect($item->subject->version)->toBe('22.1.0')
+        ->and($item->detail)->toBeNull();
 });
 
 it('installs the version the scan resolved, and records the uninstall that undoes it', function () {

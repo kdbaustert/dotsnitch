@@ -11,7 +11,7 @@ use App\Support\ProcessShell;
  */
 
 beforeEach(function () {
-    $this->home = realpath(sys_get_temp_dir()).'/dotsnitch-install-'.bin2hex(random_bytes(4));
+    $this->home = tempDir();
     $this->release = "{$this->home}/release";
     mkdir($this->release, 0755, true);
 
@@ -20,10 +20,6 @@ beforeEach(function () {
     }
 
     exec('cd '.escapeshellarg($this->release).' && shasum -a 256 dotsnitch-arm64 dotsnitch-x86_64 > checksums.txt');
-});
-
-afterEach(function () {
-    exec('rm -rf '.escapeshellarg($this->home));
 });
 
 /**

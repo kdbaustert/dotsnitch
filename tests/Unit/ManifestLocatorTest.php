@@ -39,14 +39,10 @@ function patternsOf(array $checks): array
 }
 
 beforeEach(function () {
-    $this->dir = sys_get_temp_dir().'/dotsnitch-test-'.bin2hex(random_bytes(4));
+    $this->dir = tempDir();
     $this->repo = "{$this->dir}/repo";
     $this->settings = new UserSettings("{$this->dir}/config.json");
     $this->manifests = new Manifests($this->settings, CHECKS);
-});
-
-afterEach(function () {
-    exec('rm -rf '.escapeshellarg($this->dir));
 });
 
 it('leaves out a file the check says holds nothing for it', function () {

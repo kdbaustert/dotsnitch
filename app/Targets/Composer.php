@@ -7,6 +7,7 @@ namespace App\Targets;
 use App\Contracts\ListsOutdated;
 use App\Contracts\ManifestFormat;
 use App\Contracts\Shell;
+use App\Data\OutdatedPackage;
 use App\Data\Package;
 use App\Manifests\ComposerSpec;
 use App\Manifests\JsonRequireFormat;
@@ -101,7 +102,7 @@ final class Composer extends PackageManagerTarget implements ListsOutdated
         $listed = $this->json([$this->binary('composer'), 'global', 'outdated', '--direct', '--format=json']);
 
         return array_map(
-            fn (array $entry) => ['package' => new Package($entry['name'], 'package', $entry['version'] ?? null), 'latest' => $entry['latest']],
+            fn (array $entry) => new OutdatedPackage(new Package($entry['name'], 'package', $entry['version'] ?? null), $entry['latest']),
             array_values($listed['installed'] ?? []),
         );
     }

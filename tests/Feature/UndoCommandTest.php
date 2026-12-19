@@ -18,7 +18,6 @@ beforeEach(function () {
 afterEach(function () {
     Prompt::interactive(false);
     (new ReflectionProperty(Prompt::class, 'shouldFallback'))->setValue(null, false);
-    exec('rm -rf '.escapeshellarg($this->dir));
 });
 
 /**

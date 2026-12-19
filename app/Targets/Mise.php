@@ -72,7 +72,7 @@ final class Mise implements SyncTarget
             $listed = $this->shell->run([$this->mise(), 'ls', '--missing', '--json'], environment: $this->readingFrom($manifest));
 
             if (! $listed->successful()) {
-                throw new RuntimeException(trim($listed->errorOutput) ?: "mise ls exited with code {$listed->exitCode}");
+                throw new RuntimeException("mise ls: {$listed->error()}");
             }
 
             try {
@@ -83,8 +83,10 @@ final class Mise implements SyncTarget
 
             foreach ($tools as $tool => $versions) {
                 foreach ($versions as $version) {
-                    // A mise.toml in the folder dotsnitch was run from is listed too.
-                    if (realpath($version['source']['path'] ?? '') === realpath($manifest)) {
+                    // A mise.toml in the folder dotsnitch was run from is listed too, and a version
+                    // the base file and an overlay both ask for is one install.
+                    if (realpath($version['source']['path'] ?? '') === realpath($manifest)
+                        && ! in_array($version['version'], $this->missing[$tool]['versions'] ?? [], true)) {
                         $this->missing[$tool]['versions'][] = $version['version'];
                         $this->missing[$tool]['manifest'] = $manifest;
                     }
@@ -109,11 +111,7 @@ final class Mise implements SyncTarget
 
     public function actionsFor(DriftItem $item): array
     {
-        return [
-            Action::Install->value => Action::Install->label(),
-            Action::Ignore->value => Action::Ignore->label(),
-            Action::Skip->value => Action::Skip->label(),
-        ];
+        return Action::labels([Action::Install, Action::Ignore, Action::Skip]);
     }
 
     public function steps(Decision $decision): array

@@ -15,9 +15,7 @@ use Tests\Fakes\FakeShell;
 
 // Real git, on a repo and a bare remote in a temp folder. Nothing leaves the Mac.
 beforeEach(function () {
-    $dir = sys_get_temp_dir().'/dotsnitch-test-'.bin2hex(random_bytes(4));
-    mkdir($dir);
-    $this->dir = realpath($dir);
+    $this->dir = tempDir();
     $this->root = "{$this->dir}/dotfiles";
     $this->remote = "{$this->dir}/remote.git";
 
@@ -49,7 +47,6 @@ afterEach(function () {
     putenv('GIT_CONFIG_GLOBAL');
     putenv('GIT_CONFIG_SYSTEM');
     Prompt::interactive(true);
-    exec('rm -rf '.escapeshellarg($this->dir));
 });
 
 /**

@@ -88,7 +88,7 @@ final class Undo
 
             foreach ($effect['undo'] ?? [] as $number => $command) {
                 if (! in_array("package:{$index}:{$number}", $undone, true)) {
-                    $steps["package:{$index}:{$number}"] = $this->commandStep($command, $effect['environment'] ?? []);
+                    $steps["package:{$index}:{$number}"] = Step::command($this->shell, $command, self::COMMAND_TIMEOUT, $effect['environment'] ?? []);
                 }
             }
         }
@@ -131,23 +131,6 @@ final class Undo
     private function commandEntries(array $logged): array
     {
         return array_filter($logged, fn (array $entry) => ($entry['effect']['kind'] ?? null) === 'command');
-    }
-
-    /**
-     * @param  list<string>  $command
-     * @param  array<string, string>  $environment
-     */
-    private function commandStep(array $command, array $environment): Step
-    {
-        return new Step(Step::commandLine($command), function () use ($command, $environment) {
-            $result = $this->shell->run($command, self::COMMAND_TIMEOUT, $environment);
-
-            if (! $result->successful()) {
-                throw new RuntimeException(trim($result->errorOutput) ?: trim($result->output) ?: "Exited with code {$result->exitCode}");
-            }
-
-            return [];
-        });
     }
 
     /**

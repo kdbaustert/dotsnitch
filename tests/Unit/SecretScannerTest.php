@@ -5,13 +5,7 @@ declare(strict_types=1);
 use App\Support\SecretScanner;
 
 beforeEach(function () {
-    $this->dir = sys_get_temp_dir().'/dotsnitch-test-'.bin2hex(random_bytes(4));
-    mkdir($this->dir, 0755, true);
-    $this->dir = realpath($this->dir);
-});
-
-afterEach(function () {
-    exec('rm -rf '.escapeshellarg($this->dir));
+    $this->dir = tempDir();
 });
 
 // Built from parts, so nothing that reads this repo mistakes them for real ones.

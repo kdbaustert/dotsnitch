@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Contracts\Shell;
 use App\Data\ProcessResult;
+use App\Support\Machine;
 use App\Support\ProcessShell;
 use App\Support\SelfUpdate;
 
@@ -12,9 +13,9 @@ use App\Support\SelfUpdate;
  */
 
 beforeEach(function () {
-    $this->dir = realpath(sys_get_temp_dir()).'/dotsnitch-update-'.bin2hex(random_bytes(4));
+    $this->dir = tempDir();
     $this->binary = "{$this->dir}/bin/dotsnitch";
-    mkdir("{$this->dir}/bin", 0755, true);
+    mkdir("{$this->dir}/bin");
     mkdir("{$this->dir}/release");
     file_put_contents($this->binary, 'old');
 
@@ -23,11 +24,7 @@ beforeEach(function () {
     }
 
     exec('cd '.escapeshellarg("{$this->dir}/release").' && shasum -a 256 dotsnitch-arm64 dotsnitch-x86_64 > checksums.txt');
-    $this->update = new SelfUpdate(new ProcessShell, "file://{$this->dir}/release");
-});
-
-afterEach(function () {
-    exec('rm -rf '.escapeshellarg($this->dir));
+    $this->update = new SelfUpdate(new ProcessShell, new Machine(new ProcessShell), "file://{$this->dir}/release");
 });
 
 it('replaces the binary with the release build and makes it executable', function () {
@@ -55,7 +52,7 @@ it('keeps the old binary when the download doesn\'t match its checksum', functio
 });
 
 it('keeps the old binary when the release can\'t be reached', function () {
-    $update = new SelfUpdate(new ProcessShell, "file://{$this->dir}/nowhere");
+    $update = new SelfUpdate(new ProcessShell, new Machine(new ProcessShell), "file://{$this->dir}/nowhere");
 
     expect(fn () => $update->update($this->binary))->toThrow(RuntimeException::class, 'The download failed: ')
         ->and(file_get_contents($this->binary))->toBe('old');
@@ -78,7 +75,7 @@ it('removes what it got of a download that broke off', function () {
             return new ProcessResult(18, '', 'curl: (18) end of response with 1 bytes missing');
         }
     };
-    $update = new SelfUpdate($shell, "file://{$this->dir}/release");
+    $update = new SelfUpdate($shell, new Machine(new ProcessShell), "file://{$this->dir}/release");
 
     expect(fn () => $update->update($this->binary))->toThrow(RuntimeException::class, 'The download failed: curl: (18)')
         ->and(file_get_contents($this->binary))->toBe('old')

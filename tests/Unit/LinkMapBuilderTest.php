@@ -5,16 +5,11 @@ declare(strict_types=1);
 use App\Support\LinkMapBuilder;
 
 beforeEach(function () {
-    $dir = sys_get_temp_dir().'/dotsnitch-test-'.bin2hex(random_bytes(4));
-    mkdir("{$dir}/home/dotfiles", recursive: true);
-    $this->dir = realpath($dir);
+    $this->dir = tempDir();
+    mkdir("{$this->dir}/home/dotfiles", recursive: true);
     $this->home = "{$this->dir}/home";
     $this->root = "{$this->home}/dotfiles";
     $this->log = [];
-});
-
-afterEach(function () {
-    exec('rm -rf '.escapeshellarg($this->dir));
 });
 
 /**

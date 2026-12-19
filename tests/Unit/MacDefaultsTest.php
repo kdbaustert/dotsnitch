@@ -15,9 +15,8 @@ use Tests\Fakes\FakeShell;
 
 // A stand-in `defaults` on PATH, so the commands are the same on any machine and never run.
 beforeEach(function () {
-    $dir = sys_get_temp_dir().'/dotsnitch-test-'.bin2hex(random_bytes(4));
-    mkdir("{$dir}/bin", 0755, true);
-    $this->dir = realpath($dir);
+    $this->dir = tempDir();
+    mkdir("{$this->dir}/bin");
     $this->defaults = "{$this->dir}/bin/defaults";
     file_put_contents($this->defaults, "#!/bin/sh\n");
     chmod($this->defaults, 0755);
@@ -36,10 +35,6 @@ beforeEach(function () {
     $this->shell = (new FakeShell)->expect([$this->defaults, 'read']);
     $this->baseline = "{$this->dir}/state/defaults-baseline.json";
     $this->check = new MacDefaults($this->shell, new PathResolver($login, $settings, $inherited), new ManifestEditor("{$this->dir}/backups"), $inherited, $this->baseline);
-});
-
-afterEach(function () {
-    exec('rm -rf '.escapeshellarg($this->dir));
 });
 
 /**

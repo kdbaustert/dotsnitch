@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Data\OutdatedPackage;
 use App\Data\Package;
 use App\Manifests\BrewfileFormat;
 use App\Support\ManifestEditor;
@@ -19,7 +20,7 @@ use Tests\Fakes\FakeShell;
 const BREWFILE = '/repo/Brewfile';
 
 beforeEach(function () {
-    $this->dir = sys_get_temp_dir().'/dotsnitch-test-'.bin2hex(random_bytes(4));
+    $this->dir = tempDir();
     mkdir("{$this->dir}/brew/bin", 0755, true);
     $this->brew = "{$this->dir}/brew/bin/brew";
     file_put_contents($this->brew, "#!/bin/sh\n");
@@ -34,10 +35,6 @@ beforeEach(function () {
         new ManifestEditor("{$this->dir}/backups"),
     );
     $this->log = [];
-});
-
-afterEach(function () {
-    exec('rm -rf '.escapeshellarg($this->dir));
 });
 
 /**
@@ -348,7 +345,7 @@ it('lists outdated formulae and casks, without a pinned formula', function () {
         'casks' => [['name' => 'ghostty', 'installed_versions' => ['1.1.0'], 'current_version' => '1.2.0']],
     ]));
 
-    $outdated = array_map(fn (array $entry) => [$entry['package']->key(), $entry['package']->version, $entry['latest']], $this->homebrew->outdated());
+    $outdated = array_map(fn (OutdatedPackage $entry) => [$entry->package->key(), $entry->package->version, $entry->latest], $this->homebrew->outdated());
 
     expect($outdated)->toBe([['formula:jq', '1.7', '1.8.1'], ['cask:ghostty', '1.1.0', '1.2.0']])
         ->and($this->shell->environmentOf([$this->brew, 'outdated', '--json=v2']))->toBe(Homebrew::ENVIRONMENT);

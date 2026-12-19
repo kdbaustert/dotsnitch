@@ -44,7 +44,6 @@ afterEach(function () {
     // Prompts keeps its config in statics, so the fallback switched on below would reach later tests.
     Prompt::interactive(false);
     (new ReflectionProperty(Prompt::class, 'shouldFallback'))->setValue(null, false);
-    exec('rm -rf '.escapeshellarg($this->dir));
 });
 
 /**

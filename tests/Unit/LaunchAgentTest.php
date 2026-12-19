@@ -8,14 +8,9 @@ use App\Support\SelfPath;
 use Tests\Fakes\FakeShell;
 
 beforeEach(function () {
-    $this->dir = sys_get_temp_dir().'/dotsnitch-agent-'.bin2hex(random_bytes(4));
-    mkdir($this->dir);
+    $this->dir = tempDir();
     $this->service = 'gui/'.posix_getuid().'/'.LaunchAgent::LABEL;
     $this->plist = "{$this->dir}/Library/LaunchAgents/".LaunchAgent::LABEL.'.plist';
-});
-
-afterEach(function () {
-    exec('rm -rf '.escapeshellarg($this->dir));
 });
 
 it('writes a plist launchd can read, then reloads it', function () {

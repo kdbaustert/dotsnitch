@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Manifests;
 
+use App\Data\DefaultsWrite;
 use App\Support\Home;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -33,7 +34,7 @@ final class DefaultsScript
      *
      * @param  string  $defaults  the defaults binary a line's command runs
      * @param  callable(string): void  $log
-     * @return array<string, array{domain: string, key: string, type: ?string, value: string, command: list<string>, script: string, path: string, line: int, text: string}>
+     * @return array<string, DefaultsWrite>
      */
     public function writesIn(string $manifest, string $defaults, callable $log): array
     {
@@ -56,17 +57,17 @@ final class DefaultsScript
             }
 
             [$domain, $key] = $words;
-            $writes["{$domain}:{$key}"] = [
-                'domain' => $domain,
-                'key' => $key,
-                'type' => $typed ? $words[2] : null,
-                'value' => end($words),
-                'command' => [$defaults, 'write', ...$words],
-                'script' => basename($manifest),
-                'path' => $manifest,
-                'line' => $index,
-                'text' => $line,
-            ];
+            $writes["{$domain}:{$key}"] = new DefaultsWrite(
+                domain: $domain,
+                key: $key,
+                type: $typed ? $words[2] : null,
+                value: end($words),
+                command: [$defaults, 'write', ...$words],
+                script: basename($manifest),
+                path: $manifest,
+                line: $index,
+                text: $line,
+            );
         }
 
         if ($skipped > 0) {
@@ -252,15 +253,14 @@ final class DefaultsScript
     }
 
     /**
-     * @param  array{type: ?string, value: string}  $write
      * @param  string  $current  what `defaults read` printed, which is 1 or 0 for a boolean
      */
-    public function matches(array $write, string $current): bool
+    public function matches(DefaultsWrite $write, string $current): bool
     {
-        return match ($write['type']) {
-            '-bool', '-boolean' => $current === (in_array(strtolower($write['value']), ['true', 'yes', '1'], true) ? '1' : '0'),
-            '-float' => is_numeric($current) && (float) $current === (float) $write['value'],
-            default => $current === $write['value'],
+        return match ($write->type) {
+            '-bool', '-boolean' => $current === (in_array(strtolower($write->value), ['true', 'yes', '1'], true) ? '1' : '0'),
+            '-float' => is_numeric($current) && (float) $current === (float) $write->value,
+            default => $current === $write->value,
         };
     }
 }

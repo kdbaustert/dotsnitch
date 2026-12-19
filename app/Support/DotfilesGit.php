@@ -62,7 +62,8 @@ final readonly class DotfilesGit
             $result = $this->run($arguments);
 
             if (! $result->successful()) {
-                return "git {$arguments[0]}: ".(trim($result->errorOutput) ?: trim($result->output));
+                // stdout first, since git commit prints "nothing to commit" there.
+                return "git {$arguments[0]}: ".(trim($result->errorOutput) ?: trim($result->output) ?: $result->error());
             }
         }
 

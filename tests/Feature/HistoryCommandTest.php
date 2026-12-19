@@ -6,13 +6,9 @@ use App\Sync\ReportStore;
 use Illuminate\Support\Facades\Artisan;
 
 beforeEach(function () {
-    $this->dir = sys_get_temp_dir().'/dotsnitch-history-'.bin2hex(random_bytes(4));
+    $this->dir = tempDir();
     mkdir("{$this->dir}/reports", 0755, true);
     $this->app->instance(ReportStore::class, new ReportStore($this->dir));
-});
-
-afterEach(function () {
-    exec('rm -rf '.escapeshellarg($this->dir));
 });
 
 it('lists the saved scans newest first, and skips one it can\'t read', function () {

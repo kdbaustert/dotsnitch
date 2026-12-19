@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Data\OutdatedPackage;
 use App\Data\Package;
 use App\Support\ManifestEditor;
 use App\Support\PathResolver;
@@ -24,7 +25,7 @@ use Tests\Fakes\FakeShell;
 
 /**
  * A temp home with fake composer, npm, pnpm, mas, gh, pipx, uv, cargo and code on PATH. npm is a symlink into
- * lib/node_modules/npm the way a node install lays it out. The dir goes when the object does.
+ * lib/node_modules/npm the way a node install lays it out.
  */
 final class GlobalsMac
 {
@@ -41,7 +42,7 @@ final class GlobalsMac
      */
     public function __construct()
     {
-        $this->dir = sys_get_temp_dir().'/dotsnitch-test-'.bin2hex(random_bytes(4));
+        $this->dir = tempDir();
         mkdir("{$this->dir}/bin", 0755, true);
         mkdir("{$this->dir}/repo");
         mkdir("{$this->dir}/lib/node_modules/npm/bin", 0755, true);
@@ -66,14 +67,6 @@ final class GlobalsMac
             [],
         );
         $this->editor = new ManifestEditor("{$this->dir}/backups");
-    }
-
-    /**
-     * Removes the temp home.
-     */
-    public function __destruct()
-    {
-        exec('rm -rf '.escapeshellarg($this->dir));
     }
 
     /**
@@ -664,7 +657,7 @@ it('lists outdated npm globals, which npm reports with exit code 1', function ()
 
     [$entry] = (new Npm($mac->shell, $mac->paths, $mac->editor))->outdated();
 
-    expect([$entry['package']->key(), $entry['package']->version, $entry['latest']])->toBe(['package:typescript', '5.9.2', '6.0.1']);
+    expect([$entry->package->key(), $entry->package->version, $entry->latest])->toBe(['package:typescript', '5.9.2', '6.0.1']);
 });
 
 it('leaves out an npm or pnpm global with no latest version, and lists the rest', function (string $class, array $command) {
@@ -685,7 +678,7 @@ it('lists outdated Composer globals, and takes the [] Composer prints for none',
 
     [$entry] = $composer->outdated();
 
-    expect([$entry['package']->key(), $entry['package']->version, $entry['latest']])->toBe(['package:laravel/installer', 'v5.1.0', 'v5.2.0']);
+    expect([$entry->package->key(), $entry->package->version, $entry->latest])->toBe(['package:laravel/installer', 'v5.1.0', 'v5.2.0']);
 
     $mac->shell->expect($command, "[]\n");
 
@@ -693,12 +686,12 @@ it('lists outdated Composer globals, and takes the [] Composer prints for none',
 });
 
 /**
- * @param  list<array{package: Package, latest: string}>  $outdated
+ * @param  list<OutdatedPackage>  $outdated
  * @return list<array{string, ?string, string}> each entry's package key, installed version and latest version
  */
 function outdatedRows(array $outdated): array
 {
-    return array_map(fn (array $entry) => [$entry['package']->key(), $entry['package']->version, $entry['latest']], $outdated);
+    return array_map(fn (OutdatedPackage $entry) => [$entry->package->key(), $entry->package->version, $entry->latest], $outdated);
 }
 
 it('lists outdated pnpm globals, and takes the {} pnpm prints for none', function () {

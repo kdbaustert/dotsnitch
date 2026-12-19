@@ -11,11 +11,7 @@ use App\Sync\DriftReport;
 use App\Sync\ReportStore;
 
 beforeEach(function () {
-    $this->dir = sys_get_temp_dir().'/dotsnitch-test-'.bin2hex(random_bytes(4));
-});
-
-afterEach(function () {
-    exec('rm -rf '.escapeshellarg($this->dir));
+    $this->dir = tempDir().'/state';
 });
 
 it('creates the settings file on first save and reads it back', function () {

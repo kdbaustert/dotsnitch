@@ -59,6 +59,23 @@ enum Action: string
     }
 
     /**
+     * The menu for a check that uses the default wording.
+     *
+     * @param  list<self>  $actions
+     * @return array<string, string> labels by action value, in the order given
+     */
+    public static function labels(array $actions): array
+    {
+        $labels = [];
+
+        foreach ($actions as $action) {
+            $labels[$action->value] = $action->label();
+        }
+
+        return $labels;
+    }
+
+    /**
      * The label as it reads after "pick the ones to", where "create link" wouldn't.
      */
     public function verb(): string

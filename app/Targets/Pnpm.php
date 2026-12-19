@@ -11,7 +11,6 @@ use App\Data\Package;
 use App\Manifests\NodeSpec;
 use App\Support\ManifestEditor;
 use App\Support\PathResolver;
-use App\Sync\DriftItem;
 use App\Sync\DriftKind;
 use Illuminate\Support\Collection;
 use RuntimeException;
@@ -113,24 +112,28 @@ final class Pnpm extends PackageManagerTarget implements ListsOutdated
     }
 
     /**
-     * Hints at `pnpm setup` when pnpm's bin dir isn't on your PATH, and marks untracked packages
-     * that share a group with others.
+     * Hints at `pnpm setup` when pnpm's bin dir isn't on your PATH.
      */
     protected function otherDrift(Collection $listed, Collection $installed, callable $log): array
     {
         $this->hintAtSetup($log);
-        $items = [];
 
-        foreach ($installed->except($listed->keys()) as $package) {
-            $groupMates = array_keys($this->groups, $this->groups[$package->name] ?? null, true);
-            $others = array_values(array_diff($groupMates, [$package->name]));
+        return [];
+    }
 
-            if ($others !== []) {
-                $items[] = new DriftItem($this->key(), DriftKind::Untracked, $package, 'shares a pnpm install group with '.implode(', ', $others));
-            }
+    /**
+     * Marks an untracked package that shares a group with others.
+     */
+    protected function detailFor(DriftKind $kind, Package $package): ?string
+    {
+        if ($kind !== DriftKind::Untracked) {
+            return null;
         }
 
-        return $items;
+        $groupMates = array_keys($this->groups, $this->groups[$package->name] ?? null, true);
+        $others = array_values(array_diff($groupMates, [$package->name]));
+
+        return $others === [] ? null : 'shares a pnpm install group with '.implode(', ', $others);
     }
 
     /**

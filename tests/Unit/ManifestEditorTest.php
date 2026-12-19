@@ -5,14 +5,9 @@ declare(strict_types=1);
 use App\Support\ManifestEditor;
 
 beforeEach(function () {
-    $this->dir = sys_get_temp_dir().'/dotsnitch-test-'.bin2hex(random_bytes(4));
-    mkdir("{$this->dir}/repo", 0755, true);
-    $this->dir = realpath($this->dir);
+    $this->dir = tempDir();
+    mkdir("{$this->dir}/repo");
     $this->editor = new ManifestEditor("{$this->dir}/backups");
-});
-
-afterEach(function () {
-    exec('rm -rf '.escapeshellarg($this->dir));
 });
 
 it('backs up a file once, before its first change', function () {

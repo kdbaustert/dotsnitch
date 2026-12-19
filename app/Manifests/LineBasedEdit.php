@@ -39,6 +39,11 @@ abstract class LineBasedEdit implements ManifestEdit
     abstract protected function linesOf(Package $package): array;
 
     /**
+     * $line, one linesOf($old) found, listing $new instead.
+     */
+    abstract protected function renamedLine(string $line, Package $old, Package $new): string;
+
+    /**
      * Counts only the lines linesOf() returns, the ones remove() would drop.
      */
     public function lists(Package $package): bool
@@ -54,6 +59,24 @@ abstract class LineBasedEdit implements ManifestEdit
         $found = $this->linesOf($package);
 
         $this->lines = array_values(array_diff_key($this->lines, array_flip($found)));
+
+        return $found !== [];
+    }
+
+    /**
+     * When $new is listed already, the lines of $old just go, so it isn't listed twice.
+     */
+    public function replace(Package $old, Package $new): bool
+    {
+        if ($this->lists($new)) {
+            return $this->remove($old);
+        }
+
+        $found = $this->linesOf($old);
+
+        foreach ($found as $index) {
+            $this->lines[$index] = $this->renamedLine($this->lines[$index], $old, $new);
+        }
 
         return $found !== [];
     }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Manifests;
 
+use App\Data\BashArray;
 use Illuminate\Support\Collection;
 use RuntimeException;
 
@@ -37,13 +38,13 @@ final class BashArrayEdit extends EntryLinesEdit
         $packages = collect();
 
         foreach ($this->arrays() as $array) {
-            $packages->push(...$this->packagesIn($array['inline']));
+            $packages->push(...$this->packagesIn($array->inline));
 
-            foreach ($this->bodyOf($array) as $index) {
+            foreach ($array->bodyLines() as $index) {
                 $packages->push(...$this->packagesIn($this->lines[$index]));
             }
 
-            $packages->push(...$this->packagesIn($array['tail']));
+            $packages->push(...$this->packagesIn($array->tail));
         }
 
         return $packages;
@@ -54,7 +55,7 @@ final class BashArrayEdit extends EntryLinesEdit
      */
     protected function entryLineIndexes(): array
     {
-        return array_merge(...array_map($this->bodyOf(...), $this->arrays()));
+        return array_merge(...array_map(fn (BashArray $array) => $array->bodyLines(), $this->arrays()));
     }
 
     /**
@@ -65,8 +66,8 @@ final class BashArrayEdit extends EntryLinesEdit
     protected function insertionPoint(): int
     {
         foreach ($this->arrays() as $array) {
-            if ($array['close'] > $array['open']) {
-                return $array['close'];
+            if ($array->close > $array->open) {
+                return $array->close;
             }
         }
 
@@ -74,10 +75,9 @@ final class BashArrayEdit extends EntryLinesEdit
     }
 
     /**
-     * Open and close are line indexes; inline is what sits after the "(" and tail what sits before
-     * the ")". An array that never closes is skipped, the same way bash would fail on it.
+     * An array that never closes is skipped, the same way bash would fail on it.
      *
-     * @return list<array{name: string, open: int, close: int, inline: string, tail: string}>
+     * @return list<BashArray>
      */
     private function arrays(): array
     {
@@ -90,7 +90,7 @@ final class BashArrayEdit extends EntryLinesEdit
                 $closeAt = $this->closingParenIn($code);
 
                 if ($closeAt !== null) {
-                    $arrays[] = [...$open, 'close' => $index, 'tail' => substr($code, 0, $closeAt)];
+                    $arrays[] = new BashArray(...$open, close: $index, tail: substr($code, 0, $closeAt));
                     $open = null;
                 }
 
@@ -107,7 +107,7 @@ final class BashArrayEdit extends EntryLinesEdit
             if ($closeAt === null) {
                 $open = ['name' => $match[1], 'open' => $index, 'inline' => $rest];
             } else {
-                $arrays[] = ['name' => $match[1], 'open' => $index, 'close' => $index, 'inline' => substr($rest, 0, $closeAt), 'tail' => ''];
+                $arrays[] = new BashArray($match[1], $index, $index, substr($rest, 0, $closeAt), '');
             }
         }
 
@@ -117,13 +117,13 @@ final class BashArrayEdit extends EntryLinesEdit
     /**
      * The arrays the script expands somewhere, or all of them when it expands none.
      *
-     * @param  list<array{name: string, open: int, close: int, inline: string, tail: string}>  $arrays
-     * @return list<array{name: string, open: int, close: int, inline: string, tail: string}>
+     * @param  list<BashArray>  $arrays
+     * @return list<BashArray>
      */
     private function expandedOnly(array $arrays): array
     {
         preg_match_all(self::EXPANSION, implode("\n", array_map($this->withoutComment(...), $this->lines)), $matches);
-        $expanded = array_values(array_filter($arrays, fn (array $array) => in_array($array['name'], $matches[1], true)));
+        $expanded = array_values(array_filter($arrays, fn (BashArray $array) => in_array($array->name, $matches[1], true)));
 
         return $expanded === [] ? $arrays : $expanded;
     }
@@ -139,14 +139,5 @@ final class BashArrayEdit extends EntryLinesEdit
         $at = strpos($unquoted, ')');
 
         return $at === false ? null : $at;
-    }
-
-    /**
-     * @param  array{name: string, open: int, close: int, inline: string, tail: string}  $array
-     * @return list<int> the lines between the parens
-     */
-    private function bodyOf(array $array): array
-    {
-        return $array['close'] - $array['open'] < 2 ? [] : range($array['open'] + 1, $array['close'] - 1);
     }
 }

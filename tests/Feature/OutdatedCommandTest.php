@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Contracts\ListsOutdated;
+use App\Data\OutdatedPackage;
 use App\Data\Package;
 use App\Targets\Composer;
 use App\Targets\Homebrew;
@@ -13,7 +14,7 @@ use Illuminate\Support\Facades\Artisan;
  * As much of a check as `outdated` uses: its label, with the label in lowercase for its key, and
  * what it says is outdated.
  *
- * @param  list<array{package: Package, latest: string}>|Throwable|Closure(): list<array{package: Package, latest: string}>  $outdated  outdated() throws a Throwable and calls a Closure
+ * @param  list<OutdatedPackage>|Throwable|Closure(): list<OutdatedPackage>  $outdated  outdated() throws a Throwable and calls a Closure
  */
 function outdatedTarget(string $label, array|Throwable|Closure $outdated, bool $available = true): ListsOutdated
 {
@@ -57,7 +58,7 @@ beforeEach(function () {
 });
 
 it('lists what each package manager says is outdated, and carries on past one that fails', function () {
-    $this->app->instance(Homebrew::class, outdatedTarget('Brew', [['package' => new Package('jq', 'formula', '1.7'), 'latest' => '1.8.1']]));
+    $this->app->instance(Homebrew::class, outdatedTarget('Brew', [new OutdatedPackage(new Package('jq', 'formula', '1.7'), '1.8.1')]));
     $this->app->instance(Npm::class, outdatedTarget('Npm', new RuntimeException('npm outdated printed no JSON')));
     $this->app->instance(Composer::class, outdatedTarget('Composer', []));
 
@@ -70,7 +71,7 @@ it('lists what each package manager says is outdated, and carries on past one th
 });
 
 it('carries on past a list it can\'t read', function () {
-    $this->app->instance(Homebrew::class, outdatedTarget('Brew', [['package' => new Package('jq', 'formula', '1.7'), 'latest' => '1.8.1']]));
+    $this->app->instance(Homebrew::class, outdatedTarget('Brew', [new OutdatedPackage(new Package('jq', 'formula', '1.7'), '1.8.1')]));
     // What Laravel throws for the warning when an entry has no latest version.
     $this->app->instance(Npm::class, outdatedTarget('Npm', new ErrorException('Undefined array key "latest"')));
     $this->app->instance(Composer::class, outdatedTarget('Composer', []));
@@ -112,7 +113,7 @@ it('asks the package managers side by side', function () {
 });
 
 it('asks only the package managers --checks names', function () {
-    $this->app->instance(Homebrew::class, outdatedTarget('Brew', [['package' => new Package('jq', 'formula', '1.7'), 'latest' => '1.8.1']]));
+    $this->app->instance(Homebrew::class, outdatedTarget('Brew', [new OutdatedPackage(new Package('jq', 'formula', '1.7'), '1.8.1')]));
     $this->app->instance(Npm::class, outdatedTarget('Npm', new RuntimeException('npm outdated printed no JSON')));
     $this->app->instance(Composer::class, outdatedTarget('Composer', []));
 
@@ -134,7 +135,7 @@ it('rejects a --checks it can\'t ask', function (string $checks, string $message
 ]);
 
 it('prints the list as JSON and nothing else with --json, errors included', function () {
-    $this->app->instance(Homebrew::class, outdatedTarget('Brew', [['package' => new Package('jq', 'formula', '1.7'), 'latest' => '1.8.1']]));
+    $this->app->instance(Homebrew::class, outdatedTarget('Brew', [new OutdatedPackage(new Package('jq', 'formula', '1.7'), '1.8.1')]));
     $this->app->instance(Npm::class, outdatedTarget('Npm', new RuntimeException('npm outdated printed no JSON')));
     $this->app->instance(Composer::class, outdatedTarget('Composer', []));
 

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Contracts;
 
-use App\Data\Package;
+use App\Data\OutdatedPackage;
 use ErrorException;
 use RuntimeException;
 
@@ -29,7 +29,7 @@ interface ListsOutdated
     public function isAvailable(): bool;
 
     /**
-     * @return list<array{package: Package, latest: string}> each package with the version installed now
+     * @return list<OutdatedPackage> each package with the version installed now
      *
      * @throws RuntimeException when the package manager can't say
      * @throws ErrorException for a PHP warning, which Laravel throws, such as a list missing a key

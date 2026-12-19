@@ -8,9 +8,9 @@ use Laravel\Prompts\Key;
 use Laravel\Prompts\Prompt;
 
 beforeEach(function () {
-    $this->dir = sys_get_temp_dir().'/dotsnitch-test-'.bin2hex(random_bytes(4));
+    $this->dir = tempDir();
     mkdir("{$this->dir}/home/dots", recursive: true);
-    $this->home = realpath("{$this->dir}/home");
+    $this->home = "{$this->dir}/home";
     $this->settings = new UserSettings("{$this->dir}/config.json");
     $this->repo = new DotfilesRepo($this->settings, ['HOME' => $this->home]);
     $this->cwd = getcwd();
@@ -20,7 +20,6 @@ beforeEach(function () {
 afterEach(function () {
     chdir($this->cwd);
     Prompt::interactive(true);
-    exec('rm -rf '.escapeshellarg($this->dir));
 });
 
 it('uses an absolute --repo= path without saving it', function () {

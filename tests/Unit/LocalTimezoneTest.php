@@ -5,12 +5,7 @@ declare(strict_types=1);
 use App\Support\LocalTimezone;
 
 beforeEach(function () {
-    $this->dir = sys_get_temp_dir().'/dotsnitch-zone-'.bin2hex(random_bytes(4));
-    mkdir($this->dir);
-});
-
-afterEach(function () {
-    exec('rm -rf '.escapeshellarg($this->dir));
+    $this->dir = tempDir();
 });
 
 it('reads the zone from where the localtime link points', function (string $target, string $zone) {

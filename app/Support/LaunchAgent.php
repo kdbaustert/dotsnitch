@@ -160,7 +160,8 @@ final class LaunchAgent
     public function rotateLog(): void
     {
         if (is_file($this->logPath) && filesize($this->logPath) > self::MAX_LOG_BYTES) {
-            rename($this->logPath, $this->rotatedLogPath());
+            // A failed move only leaves the log growing, which isn't worth stopping the daily run.
+            @rename($this->logPath, $this->rotatedLogPath());
         }
     }
 

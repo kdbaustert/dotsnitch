@@ -115,13 +115,7 @@ final class Symlinks implements ScansWholeRepo, ShowsDiff, SyncTarget
      */
     public function actionsFor(DriftItem $item): array
     {
-        $labels = [];
-
-        foreach ([...self::ACTIONS[$item->kind->value] ?? [], Action::Ignore, Action::Skip] as $action) {
-            $labels[$action->value] = $action->label();
-        }
-
-        return $labels;
+        return Action::labels([...self::ACTIONS[$item->kind->value] ?? [], Action::Ignore, Action::Skip]);
     }
 
     /**

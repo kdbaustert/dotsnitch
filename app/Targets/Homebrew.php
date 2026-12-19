@@ -6,6 +6,7 @@ namespace App\Targets;
 
 use App\Contracts\ListsOutdated;
 use App\Contracts\ManifestFormat;
+use App\Data\OutdatedPackage;
 use App\Data\Package;
 use App\Data\ProcessResult;
 use App\Manifests\BrewfileFormat;
@@ -241,7 +242,7 @@ final class Homebrew extends PackageManagerTarget implements ListsOutdated
             foreach ($listed[BrewIndex::plural($type)] ?? [] as $entry) {
                 if (! ($entry['pinned'] ?? false)) {
                     $installed = $entry['installed_versions'];
-                    $outdated[] = ['package' => new Package($entry['name'], $type, end($installed) ?: null), 'latest' => $entry['current_version']];
+                    $outdated[] = new OutdatedPackage(new Package($entry['name'], $type, end($installed) ?: null), $entry['current_version']);
                 }
             }
         }

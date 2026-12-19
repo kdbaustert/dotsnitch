@@ -5,11 +5,7 @@ declare(strict_types=1);
 use App\Support\StatusLock;
 
 beforeEach(function () {
-    $this->path = sys_get_temp_dir().'/dotsnitch-lock-'.bin2hex(random_bytes(4)).'/'.StatusLock::FILE;
-});
-
-afterEach(function () {
-    exec('rm -rf '.escapeshellarg(dirname($this->path)));
+    $this->path = tempDir().'/state/'.StatusLock::FILE;
 });
 
 it('keeps trying for the given seconds, then gives up', function () {

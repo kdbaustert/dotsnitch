@@ -11,13 +11,9 @@ use App\Sync\DriftReport;
 use App\Sync\IgnoreList;
 
 beforeEach(function () {
-    $this->dir = sys_get_temp_dir().'/dotsnitch-test-'.bin2hex(random_bytes(4));
+    $this->dir = tempDir();
     $this->settings = new UserSettings("{$this->dir}/config.json");
     $this->ignores = new IgnoreList($this->settings);
-});
-
-afterEach(function () {
-    exec('rm -rf '.escapeshellarg($this->dir));
 });
 
 it('saves a subject once under its check', function () {

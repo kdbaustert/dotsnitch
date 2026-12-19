@@ -6,7 +6,7 @@ use App\Support\UserSettings;
 use Laravel\Prompts\Prompt;
 
 beforeEach(function () {
-    $this->dir = sys_get_temp_dir().'/dotsnitch-test-'.bin2hex(random_bytes(4));
+    $this->dir = tempDir();
     $this->settings = new UserSettings("{$this->dir}/config.json");
     $this->app->instance(UserSettings::class, $this->settings);
 });
@@ -15,7 +15,6 @@ afterEach(function () {
     // Same reset as SyncCommandTest: the testing env reaches later tests through Prompts' statics.
     Prompt::interactive(false);
     (new ReflectionProperty(Prompt::class, 'shouldFallback'))->setValue(null, false);
-    exec('rm -rf '.escapeshellarg($this->dir));
 });
 
 it('says when nothing is ignored', function () {

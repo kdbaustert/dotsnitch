@@ -53,6 +53,14 @@ it('falls back to stdout when git commit prints its error there', function () {
     expect((new DotfilesGit('/dotfiles', 'git', $shell))->commit(['Brewfile'], 'Add jq'))->toBe('git commit: nothing to commit');
 });
 
+it('gives the exit code when git fails without a word', function () {
+    $shell = (new FakeShell)
+        ->expect([...DOTFILES_GIT, 'add', '--', 'Brewfile'])
+        ->expect([...DOTFILES_GIT, 'commit', '-m', 'Add jq', '--', 'Brewfile'], exitCode: 1);
+
+    expect((new DotfilesGit('/dotfiles', 'git', $shell))->commit(['Brewfile'], 'Add jq'))->toBe('git commit: exited with code 1');
+});
+
 it('shows the short status of the paths', function () {
     $shell = (new FakeShell)->expect([...DOTFILES_GIT, 'status', '--short', '--untracked-files=all', '--', 'Brewfile'], " M Brewfile\n");
 
